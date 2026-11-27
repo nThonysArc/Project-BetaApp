@@ -34,7 +34,7 @@ public class SedeResolver {
                 .orElseThrow(() -> ResourceNotFoundException.of("Sede", sedeId));
         AccesoActual.exigirSede(sede.getId());
         if (!sede.isActiva()) {
-            throw new BusinessRuleException("La sede " + sede.getNombre() + " esta inactiva.");
+            throw new BusinessRuleException("La sede " + sede.getNombre() + " está inactiva.");
         }
         return sede;
     }

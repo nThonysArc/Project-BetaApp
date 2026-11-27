@@ -65,7 +65,7 @@ public class MaquinaService {
 
         if (!maquina.getCampana().getId().equals(request.campanaId())) {
             throw new BusinessRuleException(
-                    "Una maquina no se puede mover de campana. Registrala en la otra campana.");
+                    "Una máquina no se puede mover de campaña. Regístrala en la otra campaña.");
         }
 
         maquina.setNombre(request.nombre());
@@ -102,21 +102,21 @@ public class MaquinaService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Usuario (supervisor)", supervisorId));
         if (!supervisor.puedeAccederSede(campana.getSede().getId())) {
             throw new BusinessRuleException("El supervisor " + supervisor.getNombreCompleto()
-                    + " no esta asignado a la sede " + campana.getSede().getNombre() + ".");
+                    + " no está asignado a la sede " + campana.getSede().getNombre() + ".");
         }
         return supervisor;
     }
 
     private Campana exigirAccesoACampana(Long campanaId) {
         Campana campana = campanaRepository.findById(campanaId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Campana", campanaId));
+                .orElseThrow(() -> ResourceNotFoundException.of("Campaña", campanaId));
         AccesoActual.exigirSede(campana.getSede().getId());
         return campana;
     }
 
     private Maquina buscarOFallar(Long id) {
         Maquina maquina = maquinaRepository.findById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("Maquina", id));
+                .orElseThrow(() -> ResourceNotFoundException.of("Máquina", id));
         AccesoActual.exigirSede(maquina.getCampana().getSede().getId());
         return maquina;
     }

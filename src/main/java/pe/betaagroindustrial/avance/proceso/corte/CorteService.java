@@ -123,7 +123,7 @@ public class CorteService {
 
         if (proceso.getEstado() == EstadoProceso.CERRADO) {
             throw new BusinessRuleException(
-                    "Este proceso diario ya esta cerrado. No se pueden agregar nuevos cortes.");
+                    "Este proceso diario ya está cerrado. No se pueden agregar nuevos cortes.");
         }
 
         Short siguienteNumero = corteRepository
@@ -245,7 +245,7 @@ public class CorteService {
         }
         if (corte.getProcesoDiario().getEstado() == EstadoProceso.CERRADO) {
             throw new BusinessRuleException(
-                    "El proceso diario esta cerrado. Reabrelo para poder eliminar un corte.");
+                    "El proceso diario está cerrado. Reábrelo para poder eliminar un corte.");
         }
         Usuario usuario = usuarioRepository.findByEmail(emailUsuario)
                 .orElseThrow(() -> ResourceNotFoundException.of("Usuario", emailUsuario));
@@ -309,7 +309,7 @@ public class CorteService {
     private void aplicarDetalle(Corte corte, CorteRequest request) {
         request.detalles().forEach(d -> {
             Maquina maquina = maquinaRepository.findById(d.maquinaId())
-                    .orElseThrow(() -> ResourceNotFoundException.of("Maquina", d.maquinaId()));
+                    .orElseThrow(() -> ResourceNotFoundException.of("Máquina", d.maquinaId()));
 
             // El kato es opcional (Vid no lo usa); si se indica, debe existir.
             MaquinaKato maquinaKato = d.maquinaKatoId() == null ? null
@@ -319,11 +319,11 @@ public class CorteService {
             // La maquina debe ser de la campana del proceso: asi no se mezclan datos entre sedes.
             if (!maquina.getCampana().getId().equals(corte.getProcesoDiario().getCampana().getId())) {
                 throw new BusinessRuleException(
-                        "La maquina " + maquina.getNombre() + " no pertenece a la campana de este proceso.");
+                        "La máquina " + maquina.getNombre() + " no pertenece a la campaña de este proceso.");
             }
             if (maquinaKato != null && !maquinaKato.getMaquina().getId().equals(maquina.getId())) {
                 throw new BusinessRuleException(
-                        "El kato " + maquinaKato.getNombre() + " no pertenece a la maquina " + maquina.getNombre() + ".");
+                        "El kato " + maquinaKato.getNombre() + " no pertenece a la máquina " + maquina.getNombre() + ".");
             }
 
             Variedad variedad = variedadRepository.findById(d.variedadId())
@@ -457,11 +457,11 @@ public class CorteService {
         for (CorteSupervisorDTO s : request.supervisores()) {
             if (!maquinasEnUso.containsKey(s.maquinaId())) {
                 throw new BusinessRuleException(
-                        "Se indico un supervisor para una maquina que no esta en el detalle del corte.");
+                        "Se indicó un supervisor para una máquina que no está en el detalle del corte.");
             }
             if (solicitados.containsKey(s.maquinaId())) {
                 throw new BusinessRuleException(
-                        "Solo se permite un supervisor por maquina en cada corte.");
+                        "Solo se permite un supervisor por máquina en cada corte.");
             }
             solicitados.put(s.maquinaId(), s);
         }
@@ -475,7 +475,7 @@ public class CorteService {
         Usuario usuario = usuarioRepository.findById(supervisorId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Usuario (supervisor)", supervisorId));
         if (!usuario.isActivo()) {
-            throw new BusinessRuleException("El usuario " + usuario.getNombreCompleto() + " esta inactivo.");
+            throw new BusinessRuleException("El usuario " + usuario.getNombreCompleto() + " está inactivo.");
         }
         return usuario;
     }

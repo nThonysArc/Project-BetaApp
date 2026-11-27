@@ -82,7 +82,7 @@ public class CampanaService {
             // Cambiar de sede moveria el historial de una planta a otra.
             if (procesoDiarioRepository.existsByCampanaId(id)) {
                 throw new BusinessRuleException(
-                        "No se puede cambiar la sede de una campana que ya tiene procesos. Crea una campana nueva.");
+                        "No se puede cambiar la sede de una campaña que ya tiene procesos. Crea una campaña nueva.");
             }
             destino = sedeResolver.resolver(request.sedeId());
         }
@@ -90,7 +90,7 @@ public class CampanaService {
                 .findByProductoIdAndSedeIdAndActivaTrue(request.productoId(), destino.getId())
                 .filter(otra -> !otra.getId().equals(id))
                 .isPresent()) {
-            throw new BusinessRuleException("Ya hay una campana activa de ese producto en esa sede.");
+            throw new BusinessRuleException("Ya hay una campaña activa de ese producto en esa sede.");
         }
 
         if (!campana.getProducto().getId().equals(request.productoId())) {
@@ -125,7 +125,7 @@ public class CampanaService {
         Campana campana = buscarOFallar(id);
         if (!campana.getSede().isActiva()) {
             throw new BusinessRuleException(
-                    "La sede " + campana.getSede().getNombre() + " esta inactiva. Reactivala primero.");
+                    "La sede " + campana.getSede().getNombre() + " está inactiva. Reactívala primero.");
         }
         desactivarActivaExistente(campana.getProducto().getId(), campana.getSede().getId(), campana.getId());
         campana.setActiva(true);
@@ -143,7 +143,7 @@ public class CampanaService {
 
     private Campana buscarOFallar(Long id) {
         Campana campana = campanaRepository.findById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("Campana", id));
+                .orElseThrow(() -> ResourceNotFoundException.of("Campaña", id));
         AccesoActual.exigirSede(campana.getSede().getId());
         return campana;
     }

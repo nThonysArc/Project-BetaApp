@@ -52,7 +52,7 @@ public class SedeService {
         Sede sede = buscarOFallar(id);
         if (campanaRepository.existsBySedeIdAndActivaTrue(id)) {
             throw new BusinessRuleException(
-                    "La sede tiene campanas activas. Desactivalas antes de desactivar la sede.");
+                    "La sede tiene campañas activas. Desactívalas antes de desactivar la sede.");
         }
         sede.setActiva(false);
         sedeRepository.save(sede);

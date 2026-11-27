@@ -26,7 +26,7 @@ public class AuthService {
         );
 
         Usuario usuario = usuarioRepository.findByEmail(request.email())
-                .orElseThrow(() -> new IllegalStateException("Usuario no encontrado tras autenticacion"));
+                .orElseThrow(() -> new IllegalStateException("Usuario no encontrado tras autenticación"));
 
         String token = jwtService.generarToken(usuario, Map.of(
                 "userId", usuario.getId(),

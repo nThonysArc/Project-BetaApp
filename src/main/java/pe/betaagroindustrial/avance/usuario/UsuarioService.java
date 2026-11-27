@@ -57,8 +57,8 @@ public class UsuarioService {
 
         if (traeEmail != traePassword) {
             throw new BusinessRuleException(
-                    "Para que el supervisor pueda iniciar sesion indica email y contrasena; "
-                            + "si no va a iniciar sesion, deja ambos vacios.");
+                    "Para que el supervisor pueda iniciar sesión indica email y contraseña; "
+                            + "si no va a iniciar sesión, deja ambos vacíos.");
         }
 
         String email = traeEmail

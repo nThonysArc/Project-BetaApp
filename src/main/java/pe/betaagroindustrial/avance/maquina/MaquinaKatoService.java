@@ -71,7 +71,7 @@ public class MaquinaKatoService {
 
     private Maquina cargarMaquina(Long id) {
         Maquina maquina = maquinaRepository.findById(id)
-                .orElseThrow(() -> ResourceNotFoundException.of("Maquina", id));
+                .orElseThrow(() -> ResourceNotFoundException.of("Máquina", id));
         AccesoActual.exigirSede(maquina.getCampana().getSede().getId());
         return maquina;
     }

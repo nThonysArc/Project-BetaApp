@@ -17,8 +17,8 @@ public class OpenApiConfig {
     public OpenAPI avanceProduccionOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("API Avance de Produccion - Beta Agroindustrial")
-                        .description("Registro de avance de produccion por hora. MVP Fase 1 - Arandano.")
+                        .title("API Avance de Producción - Beta Agroindustrial")
+                        .description("Registro de avance de producción por hora. MVP Fase 1 - Arándano.")
                         .version("v0.1.0"))
                 .addSecurityItem(new SecurityRequirement().addList(SCHEME_NAME))
                 .components(new Components()

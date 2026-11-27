@@ -67,7 +67,7 @@ public class ProcesoDiarioService {
         procesoDiarioRepository.findByCampanaIdAndFecha(campana.getId(), request.fecha())
                 .ifPresent(p -> {
                     throw new BusinessRuleException(
-                            "Ya existe un proceso diario para esta campana en la fecha " + request.fecha());
+                            "Ya existe un proceso diario para esta campaña en la fecha " + request.fecha());
                 });
 
         ProcesoDiario proceso = ProcesoDiario.builder()
@@ -147,7 +147,7 @@ public class ProcesoDiarioService {
 
     private Campana exigirAccesoACampana(Long campanaId) {
         Campana campana = campanaRepository.findById(campanaId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Campana", campanaId));
+                .orElseThrow(() -> ResourceNotFoundException.of("Campaña", campanaId));
         AccesoActual.exigirSede(campana.getSede().getId());
         return campana;
     }

@@ -63,7 +63,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // existe: se trata como request no autenticado (no como error de
             // servidor). Spring Security responde 401/403 normalmente mas
             // adelante en la cadena, en vez de que esto reviente sin control.
-            log.debug("Token JWT invalido en request a {}: {}", request.getRequestURI(), ex.getMessage());
+            log.debug("Token JWT inválido en request a {}: {}", request.getRequestURI(), ex.getMessage());
             SecurityContextHolder.clearContext();
         }
 

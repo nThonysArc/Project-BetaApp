@@ -17,7 +17,7 @@ import java.util.Set;
  */
 public enum Permiso {
 
-    PROCESOS_VER("Procesos diarios", "Ver", "Ver los procesos diarios de la campana"),
+    PROCESOS_VER("Procesos diarios", "Ver", "Ver los procesos diarios de la campaña"),
     PROCESOS_CREAR("Procesos diarios", "Crear", "Abrir un nuevo proceso diario", "PROCESOS_VER"),
     PROCESOS_CERRAR("Procesos diarios", "Cerrar", "Cerrar un proceso diario", "PROCESOS_VER"),
     PROCESOS_REABRIR("Procesos diarios", "Reabrir", "Reabrir un proceso diario cerrado", "PROCESOS_VER"),
@@ -40,9 +40,12 @@ public enum Permiso {
     REPORTE_VER("Reporte", "Ver y descargar imagen", "Generar la imagen del reporte de avance",
             "PROCESOS_VER", "CORTES_VER"),
 
-    CATALOGOS_ADMINISTRAR("Catalogos", "Administrar",
-            "Crear y editar productos, variedades, campanas, maquinas y katos"),
-    SUPERVISORES_ADMINISTRAR("Supervisores", "Administrar", "Crear, editar y desactivar supervisores");
+    CATALOGOS_ADMINISTRAR("Catálogos", "Administrar",
+            "Crear y editar productos, variedades, campañas, máquinas y katos"),
+    SUPERVISORES_ADMINISTRAR("Supervisores", "Administrar", "Crear, editar y desactivar supervisores"),
+
+    OBSERVACIONES_ADMINISTRAR("Observaciones rápidas", "Administrar",
+            "Crear, editar y eliminar los botones de observación de cada cultivo");
 
     private final String modulo;
     private final String accion;

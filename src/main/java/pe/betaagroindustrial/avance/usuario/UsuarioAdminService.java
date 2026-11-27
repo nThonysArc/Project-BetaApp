@@ -62,8 +62,8 @@ public class UsuarioAdminService {
 
         if (traeEmail != traePassword || (!traeEmail && !puedeSinAcceso)) {
             throw new BusinessRuleException(puedeSinAcceso
-                    ? "Indica email y contrasena juntos, o deja ambos vacios si el supervisor no inicia sesion."
-                    : "Para este rol el email y la contrasena son obligatorios.");
+                    ? "Indica email y contraseña juntos, o deja ambos vacíos si el supervisor no inicia sesión."
+                    : "Para este rol el email y la contraseña son obligatorios.");
         }
 
         String email = traeEmail
