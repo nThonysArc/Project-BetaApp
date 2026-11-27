@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.proceso.materiaprima;
 
+import java.time.LocalDate;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -46,6 +47,10 @@ public class MateriaPrimaPlan extends Auditable {
     @Column(name = "kilos_plan", nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal kilosPlan = BigDecimal.ZERO;
+
+    /** Dia en que se cosecho la fruta; por defecto, el del proceso. */
+    @Column(name = "fecha_cosecha", nullable = false)
+    private LocalDate fechaCosecha;
 
     @Column(name = "orden", nullable = false)
     @Builder.Default

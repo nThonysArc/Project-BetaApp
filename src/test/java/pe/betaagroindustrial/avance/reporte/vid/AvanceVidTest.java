@@ -1,5 +1,12 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.BloqueHora;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Estatus;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Lote;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.LoteIngreso;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ModuloHora;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Planta;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Subtotal;
 import org.junit.jupiter.api.Test;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Contexto;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.HoraVid;
@@ -53,17 +60,6 @@ class AvanceVidTest {
         List<HoraVid> horas = List.of(hora(1, t(8, 0), t(9, 0), D28, modulo(1, 0, 40, "ANA", null)));
 
         assertNull(AvanceVid.calcular(horas, ctx(0, 0, 0)).bloques().get(0).filas().get(0).rendimiento());
-    }
-
-    @Test
-    void procesadoPorDiaSeAgrupaPorFechaDeCosechaYSumaElTotal() {
-        Resultado r = AvanceVid.calcular(dosHoras, ctx(0, 0, 0));
-
-        assertEquals(2, r.porDia().size());
-        assertEquals(D27, r.porDia().get(0).fecha());
-        assertEquals(n(150), r.porDia().get(0).jabas());
-        assertEquals(n(150), r.porDia().get(1).jabas());
-        assertEquals(r.procesadoDia(), r.totalPorDia());
     }
 
     @Test
@@ -181,5 +177,105 @@ class AvanceVidTest {
         Contexto ctx = new Contexto(D28, n(4529), BigDecimal.ZERO, BigDecimal.ZERO);
         Resultado r = AvanceVid.calcular(List.of(), ctx);
         assertEquals(0, n(4529).compareTo(r.proyeccion()));
+    }
+
+    // ---- Plantas de proceso -------------------------------------------------------------
+
+    private static final Planta FRESCO = new Planta(1L, "Fresco", 1, true);
+    private static final Planta CONGELADO = new Planta(2L, "Congelado", 2, false);
+
+    private static ModuloHora en(Planta planta, long id, int jabas, String supervisor) {
+        return new ModuloHora(id, "MODULO " + id, "Sweet Globe", 10, n(jabas), supervisor, null, false, planta);
+    }
+
+    /** La ultima hora del avance del 26/11/2026: Fresco 3812, Congelado 1400. */
+    private static HoraVid horaConDosPlantas(BigDecimal ajustado) {
+        return new HoraVid(1, t(14, 10), t(15, 10), D28, ajustado, List.of(
+                en(CONGELADO, 5, 800, "ELVIRA"), en(FRESCO, 1, 1480, "MAIZA"), en(FRESCO, 2, 1287, "NATIVIDAD"),
+                en(CONGELADO, 6, 600, "AYDEE"), en(FRESCO, 3, 400, "ANTONI"), en(FRESCO, 4, 645, "MARIA")));
+    }
+
+    @Test
+    void cadaPlantaSumaPorSeparadoYElAcumuladoEsUnoSolo() {
+        BloqueHora b = AvanceVid.calcular(List.of(horaConDosPlantas(null)), ctx(0, 0, 0)).bloques().get(0);
+
+        assertEquals(List.of(new Subtotal(0, 4, n(3812)), new Subtotal(4, 2, n(1400))), b.subtotales());
+        assertEquals(n(5212), b.totalHora());
+        assertEquals(n(5212), b.acumulado());
+        assertEquals(List.of("MODULO 1", "MODULO 2", "MODULO 3", "MODULO 4", "MODULO 5", "MODULO 6"),
+                b.filas().stream().map(AvanceVid.FilaModulo::modulo).toList());
+    }
+
+    @Test
+    void conTotalAjustadoLaHoraMuestraUnaSolaCelda() {
+        BloqueHora b = AvanceVid.calcular(List.of(horaConDosPlantas(n(5000))), ctx(0, 0, 0)).bloques().get(0);
+
+        assertEquals(List.of(new Subtotal(0, 6, n(5000))), b.subtotales());
+        assertEquals(n(5000), b.acumulado());
+    }
+
+    @Test
+    void elResumenPorSupervisorDejaAlFinalYResaltaLasOtrasPlantas() {
+        Resultado r = AvanceVid.calcular(List.of(horaConDosPlantas(null)), ctx(0, 0, 0));
+
+        assertEquals(List.of(false, false, false, false, true, true),
+                r.supervisores().stream().map(AvanceVid.ResumenSupervisor::resaltado).toList());
+    }
+
+    // ---- Tabla de ingresos por fecha de cosecha ------------------------------------------
+
+    private static Resultado conIngresos(long procesado, Contexto c) {
+        return AvanceVid.calcular(List.of(hora(1, t(8, 0), t(9, 0), D28, modulo(1, 10, (int) procesado, "ANA", null))), c);
+    }
+
+    @Test
+    void seConsumePrimeroLaFrutaMasAntigua() {
+        // Reporte del 26/11: quedaban 1879 del 25, ingresaron 27567 y se procesaron 16187.
+        LocalDate hoy = LocalDate.of(2026, 11, 26);
+        Resultado r = conIngresos(16187, new Contexto(hoy, n(27567), BigDecimal.ZERO, BigDecimal.ZERO, n(70000),
+                n(1879), hoy.minusDays(1)));
+
+        assertEquals(List.of(
+                new LoteIngreso(hoy.minusDays(1), n(1879), Estatus.PROCESADO),
+                new LoteIngreso(hoy, n(27567), Estatus.STOCK)), r.ingresos());
+        assertEquals(n(13259), r.stock());
+    }
+
+    @Test
+    void sinStockDigitadoLosLotesAnterioresMuestranSuSaldo() {
+        LocalDate ayer = D28.minusDays(1);
+        // Antes ingresaron 100 (dia -2) y 300 (ayer) y se procesaron 150: quedan 250 de ayer.
+        Contexto c = new Contexto(D28, n(500), n(400), n(150), null, null, null,
+                List.of(new Lote(D28, n(500))),
+                List.of(new Lote(ayer.minusDays(1), n(100)), new Lote(ayer, n(300))));
+
+        Resultado r = conIngresos(250, c);
+
+        assertEquals(List.of(
+                new LoteIngreso(ayer, n(250), Estatus.PROCESADO),
+                new LoteIngreso(D28, n(500), Estatus.STOCK)), r.ingresos());
+        assertEquals(n(500), r.stock());
+    }
+
+    @Test
+    void losIngresosDelProcesoSeAgrupanPorFechaDeCosecha() {
+        Contexto c = new Contexto(D28, n(600), BigDecimal.ZERO, BigDecimal.ZERO, null, null, null,
+                List.of(new Lote(D28, n(200)), new Lote(D27, n(100)), new Lote(D28, n(300)), new Lote(D27, n(0))),
+                List.of());
+
+        Resultado r = conIngresos(99, c);
+
+        assertEquals(List.of(
+                new LoteIngreso(D27, n(100), Estatus.STOCK),
+                new LoteIngreso(D28, n(500), Estatus.STOCK)), r.ingresos());
+    }
+
+    @Test
+    void siAntesSeProcesoMasDeLoIngresadoElDeficitSeDescuentaDeLoDeHoy() {
+        Resultado r = conIngresos(300, ctx(1000, 200, 900));
+
+        assertEquals(n(700), r.deficitAnterior());
+        assertEquals(List.of(new LoteIngreso(D28, n(1000), Estatus.PROCESADO)), r.ingresos());
+        assertEquals(n(0), r.stock());
     }
 }

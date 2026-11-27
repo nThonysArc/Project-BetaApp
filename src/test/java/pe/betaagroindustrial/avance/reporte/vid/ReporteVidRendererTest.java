@@ -33,20 +33,6 @@ class ReporteVidRendererTest {
         assertEquals("00:15\nA\n01:15", ReporteVidRenderer.rangoHora(t(0, 15), t(1, 15)));
     }
 
-    @Test
-    void hayArrastreSoloSiSeProcesaFrutaDeMasDeUnDiaDeCosecha() {
-        AvanceVid.Contexto ctx = new AvanceVid.Contexto(D28, BigDecimal.valueOf(1000), BigDecimal.ZERO, BigDecimal.ZERO);
-
-        AvanceVid.Resultado mismoDia = AvanceVid.calcular(List.of(
-                hora(1, t(8, 0), t(9, 0), D28, modulo(1, 10, 100, "ANA", null))), ctx);
-        AvanceVid.Resultado variosDias = AvanceVid.calcular(List.of(
-                hora(1, t(8, 0), t(9, 0), D27, modulo(1, 10, 100, "ANA", null)),
-                hora(2, t(9, 0), t(10, 0), D28, modulo(1, 10, 110, "ANA", null))), ctx);
-
-        assertTrue(!ReporteVidRenderer.conArrastre(mismoDia));
-        assertTrue(ReporteVidRenderer.conArrastre(variosDias));
-    }
-
     private static byte[] png(List<AvanceVid.HoraVid> horas) {
         AvanceVid.Contexto ctx = new AvanceVid.Contexto(D28, BigDecimal.valueOf(1000), BigDecimal.ZERO, BigDecimal.ZERO);
         AvanceVid.Resultado r = AvanceVid.calcular(horas, ctx);

@@ -1,5 +1,7 @@
 package pe.betaagroindustrial.avance.sede;
 
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
+import pe.betaagroindustrial.avance.planta.PlantaProcesoRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ public class SedeService {
 
     private final SedeRepository sedeRepository;
     private final CampanaRepository campanaRepository;
+    private final PlantaProcesoRepository plantaRepository;
 
     /** Solo las sedes a las que el usuario tiene acceso. */
     @Transactional(readOnly = true)
@@ -35,7 +38,11 @@ public class SedeService {
     public SedeResponse crear(SedeRequest request) {
         String nombre = limpiar(request.nombre());
         exigirNombreLibre(nombre, null);
-        return toResponse(sedeRepository.save(Sede.builder().nombre(nombre).activa(true).build()));
+        Sede sede = sedeRepository.save(Sede.builder().nombre(nombre).activa(true).build());
+        // Toda sede nace con una planta, para que sus modulos siempre tengan donde registrarse.
+        plantaRepository.save(PlantaProceso.builder()
+                .sede(sede).nombre(PlantaProceso.NOMBRE_INICIAL).orden((short) 1).activa(true).build());
+        return toResponse(sede);
     }
 
     @Transactional

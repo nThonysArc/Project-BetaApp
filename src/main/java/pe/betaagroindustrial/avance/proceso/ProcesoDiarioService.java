@@ -106,7 +106,8 @@ public class ProcesoDiarioService {
         java.math.BigDecimal procesado = corteRepository.sumarJabasAnteriores(campanaId, proceso.getFecha());
         return new ArrastreResponse(
                 ingreso == null ? java.math.BigDecimal.ZERO : ingreso,
-                procesado == null ? java.math.BigDecimal.ZERO : procesado);
+                procesado == null ? java.math.BigDecimal.ZERO : procesado,
+                materiaPrimaPlanRepository.agruparAnterioresPorCosecha(campanaId, proceso.getFecha()));
     }
 
     /** Guarda (o borra, con null) la proyeccion de jabas del dia. Repetir la misma llamada deja el mismo resultado. */

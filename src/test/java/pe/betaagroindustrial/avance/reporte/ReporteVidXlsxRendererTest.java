@@ -128,6 +128,23 @@ class ReporteVidXlsxRendererTest {
     }
 
     @Test
+    void elEstatusDeLosIngresosEsUnaFormulaYCadaPlantaSumaSusFilas() throws Exception {
+        AvanceVid.Planta congelado = new AvanceVid.Planta(2L, "Congelado", 2, false);
+        List<HoraVid> horas = AvanceVid.numerar(List.of(hora(t(7, 0), t(8, 0), D28, null,
+                mod(1, 10, 500, "ANA", null),
+                new ModuloHora(5L, "CONGELADO 1", "Sweet Globe", 10, BigDecimal.valueOf(300), "EVA", null, false, congelado))));
+        Resultado r = AvanceVid.calcular(horas, new Contexto(D28, new BigDecimal("3000"), BigDecimal.ZERO, BigDecimal.ZERO));
+
+        String hoja = descomprimir(ReporteVidXlsxRenderer.renderizar(new ReporteVidXlsxRenderer.Entrada(
+                "AVANCE", D28, r, horas, null, null, null))).get("xl/worksheets/sheet1.xml");
+
+        esXmlValido(hoja);
+        assertThat(hoja).contains("&quot;PROCESADO&quot;,&quot;STOCK&quot;").contains("<v>STOCK</v>");
+        assertThat(java.util.regex.Pattern.compile("<f>SUM\\(E\\d+:E\\d+\\)</f>").matcher(hoja).results().count())
+                .isEqualTo(3); // una por planta y el total del resumen por supervisor
+    }
+
+    @Test
     void sinCortesNoFalla() throws Exception {
         List<HoraVid> horas = List.of();
         Resultado r = AvanceVid.calcular(horas, new Contexto(D28, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));

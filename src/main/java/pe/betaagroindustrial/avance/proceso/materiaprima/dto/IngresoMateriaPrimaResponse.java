@@ -2,6 +2,7 @@ package pe.betaagroindustrial.avance.proceso.materiaprima.dto;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 
 public record IngresoMateriaPrimaResponse(
         Long id,
@@ -10,6 +11,7 @@ public record IngresoMateriaPrimaResponse(
         BigDecimal jabas,
         BigDecimal kilos,
         BigDecimal pesoPromedioPorJaba,
-        Instant actualizadoEn
+        Instant actualizadoEn,
+        LocalDate fechaCosecha
 ) {
 }

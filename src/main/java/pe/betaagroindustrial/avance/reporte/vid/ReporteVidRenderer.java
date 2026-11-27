@@ -1,9 +1,10 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.LoteIngreso;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Subtotal;
 import pe.betaagroindustrial.avance.reporte.ReporteExcelRenderer;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.BloqueHora;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.FilaModulo;
-import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ProcesadoDia;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Resultado;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ResumenSupervisor;
 
@@ -62,6 +63,8 @@ public final class ReporteVidRenderer {
     private static final Color ROSA = new Color(247, 233, 236);
     private static final Color ROSA_FUERTE = new Color(236, 200, 208);
     private static final Color ROSA_BORDE = new Color(214, 170, 180);
+    /** Supervisores de una planta distinta de la principal. */
+    private static final Color ROSA_RESALTE = new Color(230, 153, 153);
     private static final Color NEGRO = Color.BLACK;
     /** Rejilla de la plantilla: negro suave y fino en TODAS las celdas (tambien el borde derecho). */
     private static final Color GRILLA = new Color(30, 30, 30);
@@ -135,7 +138,7 @@ public final class ReporteVidRenderer {
         double yTabla = Math.max(166, finIndicadores + 28);
         double finTabla = tabla(g, r, yTabla);
         double finPie = pie(g, r, finTabla);
-        double finResumen = resumenSupervisores(g, r, finTabla + 106);
+        double finResumen = resumenSupervisores(g, r, finTabla + 80);
         g.setTransform(original);
         return Math.max(finResumen, finPie) + 24;
     }
@@ -152,50 +155,43 @@ public final class ReporteVidRenderer {
         texto(g, fechaLarga(e.fechaProceso()), 122, 77, 72, 13.5, 1, true, 8.3f, NEGRO, 0);
     }
 
-    /**
-     * Hay arrastre cuando lo procesado proviene de mas de una fecha de cosecha (fruta de dias previos):
-     * entonces se desglosa por dia, como en la plantilla con stock. Si todo es del mismo dia se muestra
-     * "INGRESO HASTA EL MOMENTO", como en la plantilla de proceso en el mismo dia.
-     */
-    static boolean conArrastre(Resultado r) {
-        return r.porDia().size() > 1;
-    }
-
-    /** Cabecera de indicadores; su forma depende de {@link #conArrastre}. */
+    /** Proyeccion, tabla de ingresos por fecha de cosecha, procesado y stock total. */
     private static double indicadores(Graphics2D g, Resultado r) {
-        double y = 77;
-        y = renglonIndicador(g, y, "PROYECCION", plano(r.proyeccion()));
-        // El stock que quedo de dias previos va aparte del ingreso del dia: son fruta distinta.
-        // Solo si de verdad quedo fruta: con 0 (o sin dato) la fila no aparece.
-        if (r.stockAnterior().signum() > 0) {
-            String etiqueta = r.stockAnteriorFecha() == null
-                    ? "STOCK ANTERIOR" : "STOCK ANTERIOR " + fechaCorta(r.stockAnteriorFecha());
-            y = renglonIndicador(g, y, etiqueta, plano(r.stockAnterior()));
+        double y = renglonIndicador(g, 77, "PROYECCION", num(r.proyeccion()), "JABAS");
+
+        y += 8;
+        double h = 14.5;
+        String[] enc = {"FECHA", "JABAS", "ESTATUS"};
+        double[] x = {491.5, 641, 731.5, 840};
+        for (int c = 0; c < enc.length; c++) {
+            caja(g, x[c], y, x[c + 1] - x[c], h, GUINDA, GRILLA, FINO);
+            texto(g, enc[c], x[c], y, x[c + 1] - x[c], h, 1, true, 7.9f, BLANCO, 0);
         }
-        y = renglonIndicador(g, y, "INGRESO HASTA EL MOMENTO", plano(r.ingresoDia()));
-        if (conArrastre(r)) {
-            List<ProcesadoDia> dias = new ArrayList<>(r.porDia());
-            dias.sort((a, b) -> b.fecha().compareTo(a.fecha()));
-            for (ProcesadoDia d : dias) {
-                if (d.jabas().signum() == 0) {
-                    continue;
-                }
-                y = renglonIndicador(g, y, fechaCorta(d.fecha()), plano(d.jabas()));
+        y += h;
+        for (LoteIngreso l : r.ingresos()) {
+            String[] fila = {fechaCorta(l.fecha()), num(l.jabas()), l.estatus().name()};
+            for (int c = 0; c < fila.length; c++) {
+                caja(g, x[c], y, x[c + 1] - x[c], 13.5, BLANCO, GRILLA, FINO);
+                texto(g, fila[c], x[c], y, x[c + 1] - x[c], 13.5, 1, true, 7.7f, NEGRO, 0);
             }
+            y += 13.5;
         }
-        y = renglonIndicador(g, y + 5, "PROCESADO", num(r.procesadoDia()));
-        y = renglonIndicador(g, y + 5, "STOCK TOTAL", plano(r.stock()));
-        return y;
+
+        y = renglonIndicador(g, y + 8, "PROCESADO", num(r.procesadoDia()), null);
+        return renglonIndicador(g, y + 8, "STOCK TOTAL", num(r.stock()), "JABAS");
     }
 
-    private static double renglonIndicador(Graphics2D g, double y, String etiqueta, String valor) {
+    /** unidad null = la fila no lleva tercera celda. */
+    private static double renglonIndicador(Graphics2D g, double y, String etiqueta, String valor, String unidad) {
         double h = 13.5;
         caja(g, 491.5, y, 149.5, h, GUINDA, GRILLA, FINO);
         texto(g, etiqueta, 491.5, y, 149.5, h, 1, true, 7.9f, BLANCO, 0);
         caja(g, 641, y, 90.5, h, BLANCO, GRILLA, FINO);
         texto(g, valor, 641, y, 90.5, h, 1, true, 7.7f, NEGRO, 0);
-        caja(g, 731.5, y, 108.5, h, BLANCO, GRILLA, FINO);
-        texto(g, "JABAS", 731.5, y, 108.5, h, 1, true, 7.7f, NEGRO, 0);
+        if (unidad != null) {
+            caja(g, 731.5, y, 108.5, h, BLANCO, GRILLA, FINO);
+            texto(g, unidad, 731.5, y, 108.5, h, 1, true, 7.7f, NEGRO, 0);
+        }
         return y + h;
     }
 
@@ -308,8 +304,22 @@ public final class ReporteVidRenderer {
         texto(g, String.valueOf(b.numero()), 0, y, 2 * 106, alturas[0], 1, true, 8.6f, NEGRO, 0);
         // Rango horario, centrado en el bloque
         texto(g, rangoHora(b.inicio(), b.fin()), E[C_HORA], y, E[C_MODULO] - E[C_HORA], total, 1, true, 7.2f, NEGRO, 12);
-        // Total y acumulado de la hora (celdas combinadas)
-        texto(g, num(b.totalHora()), E[C_TOTAL], y, E[C_ACUM] - E[C_TOTAL], total, 1, false, FUENTE_DATO, NEGRO, 0);
+        // Total por planta (celdas combinadas por grupo) y acumulado de la hora (una sola celda)
+        for (Subtotal s : b.subtotales()) {
+            double desde = y;
+            for (int i = 0; i < s.primeraFila(); i++) {
+                desde += alturas[i];
+            }
+            double altoGrupo = 0;
+            for (int i = s.primeraFila(); i < s.primeraFila() + s.filas(); i++) {
+                altoGrupo += alturas[i];
+            }
+            texto(g, num(s.total()), E[C_TOTAL], desde, E[C_ACUM] - E[C_TOTAL], s.filas() == 0 ? total : altoGrupo,
+                    1, false, FUENTE_DATO, NEGRO, 0);
+            if (s.primeraFila() > 0) {
+                linea(g, E[C_TOTAL], desde, E[C_ACUM], desde, GRILLA, FINO, false);
+            }
+        }
         texto(g, num(b.acumulado()), E[C_ACUM], y, E[C_REND] - E[C_ACUM], total, 1, false, FUENTE_DATO, NEGRO, 0);
 
         double yy = y;
@@ -323,7 +333,7 @@ public final class ReporteVidRenderer {
                 omitir.add(new double[]{C_JABAS, yy, yy + h});
             } else {
                 texto(g, String.valueOf(f.personas()), E[C_PERSONAS], yy, E[C_JABAS] - E[C_PERSONAS], h, 1, false, FUENTE_DATO, NEGRO, 0);
-                texto(g, plano(f.jabas()), E[C_JABAS], yy, E[C_TOTAL] - E[C_JABAS], h, 1, false, FUENTE_DATO, NEGRO, 0);
+                texto(g, num(f.jabas()), E[C_JABAS], yy, E[C_TOTAL] - E[C_JABAS], h, 1, false, FUENTE_DATO, NEGRO, 0);
                 texto(g, f.rendimiento() == null ? "0" : f.rendimiento().toPlainString(),
                         E[C_REND], yy, E[C_OBS] - E[C_REND], h, 1, false, FUENTE_DATO, NEGRO, 0);
             }
@@ -340,7 +350,7 @@ public final class ReporteVidRenderer {
         return y + total;
     }
 
-    /** TOTAL / ACUMULADO ANTERIOR / TOTAL ACUMULADO / STOCK, y el cuadro PROCESADO por dia. */
+    /** TOTAL / ACUMULADO ANTERIOR / TOTAL ACUMULADO / STOCK. */
     private static double pie(Graphics2D g, Resultado r, double yTabla) {
         // Como en la plantilla: TOTAL = ultima hora; ACUMULADO ANTERIOR = lo acumulado hasta la hora previa;
         // TOTAL ACUMULADO = procesado del dia.
@@ -372,59 +382,35 @@ public final class ReporteVidRenderer {
         linea(g, E[C_JABAS], yTabla, E[C_JABAS], y, GRILLA, FINO, false);
         caja(g, E[C_MODULO], yTabla, E[C_TOTAL] - E[C_MODULO], y - yTabla, null, GRILLA, FINO);
 
-        if (!conArrastre(r)) {
-            return y;
-        }
-
-        // Cuadro PROCESADO por dia (27.12 / 28.12 / total)
-        double x = E[C_REND];
-        double yBarra = yTabla + 73.5;
-        caja(g, x, yBarra, 160, 12.5, GUINDA, GRILLA, FINO);
-        texto(g, "PROCESADO", x + 8, yBarra, 150, 12.5, 0, true, 7.9f, BLANCO, 0);
-
-        double yy = yTabla + 106;
-        for (ProcesadoDia d : r.porDia()) {
-            caja(g, x, yy, 69.5, 24.5, GUINDA, GRILLA, FINO);
-            texto(g, "PROCESADO\n" + fechaPunto(d.fecha()), x, yy, 69.5, 24.5, 1, true, 6.2f, BLANCO, 11.5);
-            caja(g, E[C_OBS], yy, 90.5, 24.5, BLANCO, GRILLA, FINO);
-            texto(g, num(d.jabas()), E[C_OBS] + 2, yy + 5, 54, 18, 0, false, 7.7f, NEGRO, 0);
-            texto(g, "JABAS", E[C_OBS] + 36, yy + 5, 52, 18, 2, false, 7.7f, NEGRO, 0);
-            yy += 24.5;
-        }
-        caja(g, E[C_OBS], yy, 90.5, 21, GUINDA, GRILLA, FINO);
-        texto(g, num(r.procesadoDia()), E[C_OBS] + 2, yy, 54, 21, 0, true, 7.9f, BLANCO, 0);
-        texto(g, "JABAS", E[C_OBS] + 36, yy, 52, 21, 2, false, 7.9f, BLANCO, 0);
-        return Math.max(y, yy + 21);
+        return y;
     }
 
     /** Un renglon por supervisor + modulo: nombre, modulo, variedad, jabas. Incluye TODOS los modulos. */
     private static double resumenSupervisores(Graphics2D g, Resultado r, double y0) {
-        double h = 22;
-        double y = y0;
+        double[] x = {80, E[C_MODULO], E[C_PERSONAS], E[C_JABAS], E[C_TOTAL]};
+        double enc = 16;
+        String[] titulos = {"SUPERVISOR", "MODULO", "VARIEDAD", "JABAS"};
+        for (int c = 0; c < titulos.length; c++) {
+            caja(g, x[c], y0, x[c + 1] - x[c], enc, GUINDA, GRILLA, FINO);
+            texto(g, titulos[c], x[c], y0, x[c + 1] - x[c], enc, 1, true, 7.6f, BLANCO, 0);
+        }
+        double h = 18;
+        double y = y0 + enc;
         for (ResumenSupervisor s : r.supervisores()) {
-            caja(g, 80, y, 99.5, h, ROSA, null, 0);
-            texto(g, s.supervisor(), 80, y, 99.5, h, 1, true, 6.6f, NEGRO, 0);
-            caja(g, E[C_MODULO], y, 70, h, ROSA, null, 0);
-            texto(g, s.modulo(), E[C_MODULO], y, 70, h, 1, false, FUENTE_DATO, NEGRO, 0);
-            caja(g, E[C_PERSONAS], y, 89.5, h, ROSA_FUERTE, GRILLA, FINO);
-            texto(g, mayus(s.variedades()), E[C_PERSONAS], y, 89.5, h, 1, true, 6.6f, NEGRO, 0);
-            caja(g, E[C_JABAS], y, 73.5, h, ROSA, GRILLA, FINO);
-            texto(g, plano(s.jabas()), E[C_JABAS], y, 73.5, h, 1, false, FUENTE_DATO, NEGRO, 0);
-            caja(g, E[C_TOTAL], y, 79, h, ROSA, GRILLA, FINO);
-            texto(g, "JABAS", E[C_TOTAL], y, 79, h, 1, true, 6.6f, NEGRO, 0);
-            // contorno grueso del modulo, como en la plantilla
-            caja(g, E[C_MODULO], y, 70, h, null, NEGRO, 1.0);
+            String[] fila = {s.supervisor(), s.modulo(), mayus(s.variedades()), num(s.jabas())};
+            Color[] fondo = {s.resaltado() ? ROSA_RESALTE : ROSA, ROSA, ROSA_FUERTE, ROSA};
+            for (int c = 0; c < fila.length; c++) {
+                caja(g, x[c], y, x[c + 1] - x[c], h, fondo[c], GRILLA, FINO);
+                texto(g, fila[c], x[c], y, x[c + 1] - x[c], h, 1, c == 0 || c == 2, c == 1 || c == 3 ? FUENTE_DATO : 6.6f, NEGRO, 0);
+            }
             y += h;
         }
 
-        double yt = y + 24;
-        caja(g, E[C_PERSONAS], yt, 89.5, 12, ROSA, GRILLA, FINO);
-        caja(g, E[C_JABAS], yt, 73.5, 12, ROSA, GRILLA, FINO);
-        caja(g, E[C_TOTAL], yt, 79, 12, ROSA, GRILLA, FINO);
-        texto(g, "TOTAL", E[C_PERSONAS], yt, 89.5, 12, 1, true, 6.6f, NEGRO, 0);
-        texto(g, plano(r.totalSupervisores()), E[C_JABAS], yt, 73.5, 12, 1, false, 6.8f, NEGRO, 0);
-        texto(g, "JABAS", E[C_TOTAL], yt, 79, 12, 1, true, 6.6f, NEGRO, 0);
-        return yt + 12;
+        caja(g, x[2], y, x[3] - x[2], 14, ROSA, GRILLA, FINO);
+        caja(g, x[3], y, x[4] - x[3], 14, ROSA, GRILLA, FINO);
+        texto(g, "TOTAL", x[2], y, x[3] - x[2], 14, 1, true, 7.2f, NEGRO, 0);
+        texto(g, num(r.totalSupervisores()), x[3], y, x[4] - x[3], 14, 1, true, 7.2f, NEGRO, 0);
+        return y + 14;
     }
 
     // ======================================================================
@@ -587,10 +573,6 @@ public final class ReporteVidRenderer {
         return df.format(v == null ? BigDecimal.ZERO : v);
     }
 
-    /** "1121": sin separador (jabas por modulo, proyeccion, resumen por supervisor), como en la plantilla. */
-    static String plano(BigDecimal v) {
-        return (v == null ? BigDecimal.ZERO : v).setScale(0, RoundingMode.HALF_UP).toPlainString();
-    }
 
     /** "08:50 AM\nA\n09:50 AM": siempre 12 h con AM/PM correcto (13:00 es "01:00 PM"). */
     static String rangoHora(LocalTime ini, LocalTime fin) {
@@ -605,16 +587,11 @@ public final class ReporteVidRenderer {
         return f == null ? "" : String.format("%02d/%02d/%d", f.getDayOfMonth(), f.getMonthValue(), f.getYear());
     }
 
-    private static final String[] MESES = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
+    private static final String[] MESES = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
 
-    /** "28-Dic" */
+    /** "28-dic" */
     static String fechaCorta(LocalDate f) {
         return f == null ? "" : String.format("%02d-%s", f.getDayOfMonth(), MESES[f.getMonthValue() - 1]);
-    }
-
-    /** "28.12" */
-    static String fechaPunto(LocalDate f) {
-        return f == null ? "" : String.format("%02d.%02d", f.getDayOfMonth(), f.getMonthValue());
     }
 
     private static String mayus(String s) {

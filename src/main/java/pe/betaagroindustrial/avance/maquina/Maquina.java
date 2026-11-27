@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.maquina;
 
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -33,6 +34,11 @@ public class Maquina extends Auditable {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "supervisor_id")
     private Usuario supervisor;
+
+    /** Planta de proceso donde trabaja el modulo: el avance suma cada planta por separado. */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "planta_id", nullable = false)
+    private PlantaProceso planta;
 
     @Column(name = "orden", nullable = false)
     @Builder.Default

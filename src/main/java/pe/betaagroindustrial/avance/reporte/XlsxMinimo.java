@@ -66,6 +66,11 @@ final class XlsxMinimo {
         poner(fila, col, new Celda('f', null, cacheado, formula, estilo));
     }
 
+    /** Formula que devuelve texto, con su resultado en cache. */
+    void formulaTexto(int fila, int col, String formula, String cacheado, int estilo) {
+        poner(fila, col, new Celda('t', cacheado, 0, formula, estilo));
+    }
+
     void vacia(int fila, int col, int estilo) {
         poner(fila, col, new Celda('b', null, 0, null, estilo));
     }
@@ -279,6 +284,7 @@ final class XlsxMinimo {
         return switch (cel.tipo()) {
             case 's' -> "<c r=\"" + r + "\"" + s + " t=\"inlineStr\"><is><t xml:space=\"preserve\">" + esc(cel.texto()) + "</t></is></c>";
             case 'n' -> "<c r=\"" + r + "\"" + s + "><v>" + num(cel.numero()) + "</v></c>";
+            case 't' -> "<c r=\"" + r + "\"" + s + " t=\"str\"><f>" + esc(cel.formula()) + "</f><v>" + esc(cel.texto()) + "</v></c>";
             case 'f' -> "<c r=\"" + r + "\"" + s + "><f>" + esc(cel.formula()) + "</f><v>" + num(cel.numero()) + "</v></c>";
             default -> "<c r=\"" + r + "\"" + s + "/>";
         };

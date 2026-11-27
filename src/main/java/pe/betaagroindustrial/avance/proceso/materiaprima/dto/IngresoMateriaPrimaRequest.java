@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Actualiza el acumulado de una variedad (del catalogo) con la ultima
@@ -12,6 +13,8 @@ import java.math.BigDecimal;
 public record IngresoMateriaPrimaRequest(
         @NotNull Long variedadId,
         @NotNull @PositiveOrZero BigDecimal jabas,
-        @NotNull @PositiveOrZero BigDecimal kilos
+        @NotNull @PositiveOrZero BigDecimal kilos,
+        /** Solo la usa Vid. null = el dia del proceso. */
+        LocalDate fechaCosecha
 ) {
 }

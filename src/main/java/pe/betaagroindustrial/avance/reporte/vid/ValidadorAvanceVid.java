@@ -24,7 +24,6 @@ public final class ValidadorAvanceVid {
     public static final String PERSONAS_SIN_JABAS = "PERSONAS_SIN_JABAS";
     public static final String VALOR_REPETIDO = "VALOR_REPETIDO";
     public static final String TOTAL_AJUSTADO = "TOTAL_AJUSTADO";
-    public static final String DIA_DESCUADRADO = "DIA_DESCUADRADO";
     public static final String SUPERVISOR_DESCUADRADO = "SUPERVISOR_DESCUADRADO";
     public static final String STOCK_NEGATIVO = "STOCK_NEGATIVO";
 
@@ -103,11 +102,6 @@ public final class ValidadorAvanceVid {
             previa = h;
         }
 
-        if (r.totalPorDia().compareTo(r.procesadoDia()) != 0) {
-            out.add(new Advertencia(null, null, DIA_DESCUADRADO,
-                    "El procesado por dia suma %s pero el total por horas es %s."
-                            .formatted(r.totalPorDia().toPlainString(), r.procesadoDia().toPlainString())));
-        }
         if (r.totalSupervisores().compareTo(r.procesadoDia()) != 0) {
             out.add(new Advertencia(null, null, SUPERVISOR_DESCUADRADO,
                     "El resumen por supervisor suma %s pero el total por horas es %s."

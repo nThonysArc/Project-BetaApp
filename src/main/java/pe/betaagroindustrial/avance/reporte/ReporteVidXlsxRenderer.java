@@ -1,12 +1,13 @@
 package pe.betaagroindustrial.avance.reporte;
 
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.LoteIngreso;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Subtotal;
 import pe.betaagroindustrial.avance.reporte.XlsxMinimo.Estilo;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.BloqueHora;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.FilaModulo;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.HoraVid;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ModuloHora;
-import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ProcesadoDia;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Resultado;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ResumenSupervisor;
 
@@ -67,9 +68,10 @@ public final class ReporteVidXlsxRenderer {
     private static final int CARACTERES_OBS = 52;
 
     private static final String GUINDA = "B81134", GUINDA_OSCURO = "AC1031", ROSA = "F7E9EC", ROSA_FUERTE = "ECC8D0",
+            ROSA_RESALTE = "E69999",
             LINEA = "343434", NEGRO = "000000", BLANCO = "FFFFFF", GRIS = "7F7F7F";
 
-    private static final String[] MESES = {"Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"};
+    private static final String[] MESES = {"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"};
 
     private ReporteVidXlsxRenderer() {
     }
@@ -115,7 +117,6 @@ public final class ReporteVidXlsxRenderer {
         int sEtiq = x.estilo(est(8.5, true, NEGRO, null, null, "left", false, null));
         int sFecha = x.estilo(est(8.3, true, NEGRO, BLANCO, NEGRO, "center", false, null));
         int sIndEtiq = x.estilo(est(8, true, BLANCO, GUINDA, LINEA, "center", false, null));
-        int sIndVal = x.estilo(est(8, true, NEGRO, BLANCO, LINEA, "center", false, "0"));
         int sIndValMiles = x.estilo(est(8, true, NEGRO, BLANCO, LINEA, "center", false, "#,##0"));
         int sIndTxt = x.estilo(est(8, true, NEGRO, BLANCO, LINEA, "center", false, null));
         int sEnc = x.estilo(est(7.5, true, BLANCO, GUINDA, GUINDA, "center", true, null));
@@ -133,19 +134,14 @@ public final class ReporteVidXlsxRenderer {
         int sPieEtiq = x.estilo(est(8, true, BLANCO, GUINDA_OSCURO, LINEA, "center", false, null));
         int sPieVal = x.estilo(est(8, true, BLANCO, GUINDA_OSCURO, LINEA, "center", false, "#,##0"));
 
+        int sSupEnc = x.estilo(est(7.5, true, BLANCO, GUINDA, LINEA, "center", false, null));
         int sSupNom = x.estilo(est(6.5, true, NEGRO, ROSA, LINEA, "center", true, null));
+        int sSupNomResaltado = x.estilo(est(7, true, NEGRO, ROSA_RESALTE, LINEA, "center", true, null));
         int sSupMod = x.estilo(est(7.5, false, NEGRO, ROSA, NEGRO, "center", false, null));
         int sSupVar = x.estilo(est(6.5, true, NEGRO, ROSA_FUERTE, LINEA, "center", true, null));
-        int sSupJab = x.estilo(est(7.5, false, NEGRO, ROSA, LINEA, "center", false, "0"));
-        int sSupEtiq = x.estilo(est(6.5, true, NEGRO, ROSA, LINEA, "center", false, null));
-        int sSupTotJab = x.estilo(est(7, false, NEGRO, ROSA, LINEA, "center", false, "0"));
-
-        int sBarra = x.estilo(est(8, true, BLANCO, GUINDA, LINEA, "left", false, null));
-        int sDiaEtiq = x.estilo(est(6.5, true, BLANCO, GUINDA, LINEA, "center", true, null));
-        int sDiaVal = x.estilo(est(7.5, false, NEGRO, BLANCO, LINEA, "center", false, "#,##0"));
-        int sDiaJabas = x.estilo(est(7.5, false, NEGRO, BLANCO, LINEA, "center", false, null));
-        int sDiaTotVal = x.estilo(est(8, true, BLANCO, GUINDA, LINEA, "center", false, "#,##0"));
-        int sDiaTotJabas = x.estilo(est(8, false, BLANCO, GUINDA, LINEA, "center", false, null));
+        int sSupJab = x.estilo(est(7.5, false, NEGRO, ROSA, LINEA, "center", false, "#,##0"));
+        int sSupEtiq = x.estilo(est(7, true, NEGRO, ROSA, LINEA, "center", false, null));
+        int sSupTotJab = x.estilo(est(7, true, NEGRO, ROSA, LINEA, "center", false, "#,##0"));
 
         // ---------------------------------------------------------------- encabezado superior
         int row = 0;
@@ -162,53 +158,49 @@ public final class ReporteVidXlsxRenderer {
 
         // ---------------------------------------------------------------- indicadores (arriba a la derecha)
         int filaProy = row;
-        indicador(x, row++, "PROYECCION", sIndEtiq, sIndTxt);
-        x.numero(filaProy, OBS1, d(r.proyeccion()), sIndVal);
+        indicador(x, row, "PROYECCION", sIndEtiq);
+        x.numero(row, OBS1, d(r.proyeccion()), sIndValMiles);
+        x.texto(row, OBS2, "JABAS", sIndTxt);
+        row++;
         y += ALTO_IND;
 
-        int filaStockAnt = -1;
-        if (r.stockAnterior().signum() > 0) {
-            filaStockAnt = row;
-            indicador(x, row, r.stockAnteriorFecha() == null ? "STOCK ANTERIOR" : "STOCK ANTERIOR " + fechaCorta(r.stockAnteriorFecha()),
-                    sIndEtiq, sIndTxt);
-            x.numero(row, OBS1, d(r.stockAnterior()), sIndVal);
+        x.altoFila(row, alto(8));
+        row++;
+        y += 8;
+        indicador(x, row, "FECHA", sIndEtiq);
+        x.texto(row, OBS1, "JABAS", sIndEtiq);
+        x.texto(row, OBS2, "ESTATUS", sIndEtiq);
+        row++;
+        y += ALTO_IND;
+        int lotesIni = row;
+        int filaProc = lotesIni + r.ingresos().size() + 1; // tras los ingresos y una fila de separacion
+        for (LoteIngreso l : r.ingresos()) {
+            x.altoFila(row, alto(ALTO_IND));
+            x.combinar(row, ACUM, row, REND, sIndTxt);
+            x.texto(row, ACUM, fechaCorta(l.fecha()), sIndTxt);
+            x.numero(row, OBS1, d(l.jabas()), sIndValMiles);
+            // PROCESADO cuando lo procesado alcanza para consumir esta fecha y todas las anteriores.
+            String consumido = abs(filaProc, OBS1)
+                    + (r.deficitAnterior().signum() == 0 ? "" : "+" + r.deficitAnterior().toPlainString());
+            x.formulaTexto(row, OBS2, "IF(" + consumido + ">=SUM(" + abs(lotesIni, OBS1) + ":" + ref(row, OBS1)
+                    + "),\"PROCESADO\",\"STOCK\")", l.estatus().name(), sIndTxt);
             row++;
             y += ALTO_IND;
         }
 
-        int filaIngreso = row;
-        indicador(x, row, "INGRESO HASTA EL MOMENTO", sIndEtiq, sIndTxt);
-        x.numero(row, OBS1, d(r.ingresoDia()), sIndVal);
+        x.altoFila(row, alto(8));
+        row++;
+        y += 8;
+        indicador(x, row, "PROCESADO", sIndEtiq);
         row++;
         y += ALTO_IND;
 
-        if (conArrastre(r)) {
-            List<ProcesadoDia> dias = new ArrayList<>(r.porDia());
-            dias.sort((a, b) -> b.fecha().compareTo(a.fecha()));
-            for (ProcesadoDia dia : dias) {
-                if (dia.jabas().signum() == 0) {
-                    continue;
-                }
-                indicador(x, row, fechaCorta(dia.fecha()), sIndEtiq, sIndTxt);
-                x.numero(row, OBS1, d(dia.jabas()), sIndVal);
-                row++;
-                y += ALTO_IND;
-            }
-        }
-
-        x.altoFila(row, alto(5));
+        x.altoFila(row, alto(8));
         row++;
-        y += 5;
-        int filaProc = row;
-        indicador(x, row, "PROCESADO", sIndEtiq, sIndTxt);
-        row++;
-        y += ALTO_IND;
-
-        x.altoFila(row, alto(5));
-        row++;
-        y += 5;
+        y += 8;
         int filaStock = row;
-        indicador(x, row, "STOCK TOTAL", sIndEtiq, sIndTxt);
+        indicador(x, row, "STOCK TOTAL", sIndEtiq);
+        x.texto(row, OBS2, "JABAS", sIndTxt);
         row++;
         y += ALTO_IND;
 
@@ -245,6 +237,7 @@ public final class ReporteVidXlsxRenderer {
         int ultTop = -1;          // ultima hora de PRODUCCION (la barra de almuerzo no cuenta)
         BigDecimal ultTotal = BigDecimal.ZERO;
         String refAcumPrev = null;
+        String refUltTotal = null; // suma de las celdas de total de la ultima hora
 
         for (int i = 0; i < r.bloques().size(); i++) {
             BloqueHora b = r.bloques().get(i);
@@ -282,7 +275,6 @@ public final class ReporteVidXlsxRenderer {
             }
 
             int top = row;
-            BigDecimal sumaJabas = BigDecimal.ZERO;
             for (int k = 0; k < n; k++) {
                 int fr = row + k;
                 x.altoFila(fr, alto(alturas[k]));
@@ -299,12 +291,11 @@ public final class ReporteVidXlsxRenderer {
                     x.vacia(fr, REND, sTxt);
                 } else {
                     x.numero(fr, PERSONAS, f.personas(), sEntero);
-                    x.numero(fr, JABAS, d(f.jabas()), sEntero);
+                    x.numero(fr, JABAS, d(f.jabas()), sMiles);
                     // Rend/persona SIEMPRE se calcula (jabas / personas); nunca se digita.
                     x.formula(fr, REND, "IF(" + ref(fr, PERSONAS) + ">0,ROUND(" + ref(fr, JABAS) + "/" + ref(fr, PERSONAS) + ",0),0)",
                             f.rendimiento() == null ? 0 : d(f.rendimiento()), sEntero);
                 }
-                sumaJabas = sumaJabas.add(nz(f.jabas()));
                 if (f.observacion() != null && !f.observacion().isBlank()) {
                     x.texto(fr, OBS1, f.observacion().strip(), sObs);
                 }
@@ -319,19 +310,30 @@ public final class ReporteVidXlsxRenderer {
             x.combinar(top, HORA, bot, HORA, sHora);
             x.texto(top, HORA, hora24(b.inicio()) + "\nA\n" + hora24(b.fin()), sHora);
 
-            x.combinar(top, TOTAL, bot, TOTAL, sMiles);
-            if (igual(sumaJabas, b.totalHora())) {
-                x.formula(top, TOTAL, "SUM(" + ref(top, JABAS) + ":" + ref(bot, JABAS) + ")", d(b.totalHora()), sMiles);
-            } else {
-                x.numero(top, TOTAL, d(b.totalHora()), sMiles); // total ajustado a mano en el sistema
+            StringBuilder refTotal = new StringBuilder();
+            for (Subtotal s : b.subtotales()) {
+                int desde = top + s.primeraFila();
+                int hasta = desde + Math.max(1, s.filas()) - 1;
+                BigDecimal suma = BigDecimal.ZERO;
+                for (int k = s.primeraFila(); k < s.primeraFila() + s.filas(); k++) {
+                    suma = suma.add(nz(filas.get(k).jabas()));
+                }
+                x.combinar(desde, TOTAL, hasta, TOTAL, sMiles);
+                if (igual(suma, s.total())) {
+                    x.formula(desde, TOTAL, "SUM(" + ref(desde, JABAS) + ":" + ref(hasta, JABAS) + ")", d(s.total()), sMiles);
+                } else {
+                    x.numero(desde, TOTAL, d(s.total()), sMiles); // total ajustado a mano en el sistema
+                }
+                refTotal.append(refTotal.length() == 0 ? "" : "+").append(ref(desde, TOTAL));
             }
             x.combinar(top, ACUM, bot, ACUM, sMiles);
-            String formAcum = refAcumPrev == null ? ref(top, TOTAL) : refAcumPrev + "+" + ref(top, TOTAL);
+            String formAcum = refAcumPrev == null ? refTotal.toString() : refAcumPrev + "+" + refTotal;
             x.formula(top, ACUM, formAcum, d(b.acumulado()), sMiles);
             refAcumPrev = ref(top, ACUM);
 
             ultTop = top;
             ultTotal = b.totalHora();
+            refUltTotal = refTotal.toString();
         }
         int tFin = Math.max(row - 1, tIni);
 
@@ -346,7 +348,7 @@ public final class ReporteVidXlsxRenderer {
         int pieTotal = pie0, pieAnt = pie0 + 1, pieAcum = pie0 + 2, pieStock = pie0 + 3;
         BigDecimal acumuladoPrevio = refAcumPrev == null ? BigDecimal.ZERO : r.procesadoDia().subtract(ultTotal);
         if (ultTop >= 0) {
-            x.formula(pieTotal, JABAS, ref(ultTop, TOTAL), d(ultTotal), sPieVal);
+            x.formula(pieTotal, JABAS, refUltTotal, d(ultTotal), sPieVal);
             x.formula(pieAcum, JABAS, refAcumPrev, d(r.procesadoDia()), sPieVal);
         } else {
             x.numero(pieTotal, JABAS, 0, sPieVal);
@@ -356,97 +358,68 @@ public final class ReporteVidXlsxRenderer {
         x.formula(pieStock, JABAS, ref(filaStock, OBS1), d(r.stock()), sPieVal);
         row += 4;
 
-        // PROCESADO y STOCK TOTAL del encabezado se calculan a partir del pie
+        // PROCESADO y STOCK TOTAL del encabezado se calculan a partir del pie y de la tabla de ingresos
         x.formula(filaProc, OBS1, ref(pieAcum, JABAS), d(r.procesadoDia()), sIndValMiles);
-        String baseStock = filaStockAnt >= 0
-                ? ref(filaStockAnt, OBS1)
-                : (r.stockAnterior().signum() == 0 ? null : "(" + r.stockAnterior().toPlainString() + ")");
+        String ingresado = r.ingresos().isEmpty()
+                ? "0"
+                : "SUM(" + ref(lotesIni, OBS1) + ":" + ref(lotesIni + r.ingresos().size() - 1, OBS1) + ")";
         x.formula(filaStock, OBS1,
-                (baseStock == null ? "" : baseStock + "+") + ref(filaIngreso, OBS1) + "-" + ref(pieAcum, JABAS),
-                d(r.stock()), sIndVal);
+                ingresado + "-" + ref(filaProc, OBS1)
+                        + (r.deficitAnterior().signum() == 0 ? "" : "-" + r.deficitAnterior().toPlainString()),
+                d(r.stock()), sIndValMiles);
 
-        // ---------------------------------------------------------------- cuadro PROCESADO por dia + resumen por supervisor
-        boolean arrastre = conArrastre(r);
+        // ---------------------------------------------------------------- resumen por supervisor
         x.altoFila(row, alto(21.5));
         row++;
-        if (arrastre) {
-            x.altoFila(row, alto(12.5));
-            x.combinar(row, REND, row, OBS1, sBarra);
-            x.texto(row, REND, "PROCESADO", sBarra);
-            row++;
-            x.altoFila(row, alto(8));
-            row++;
-        }
+        x.altoFila(row, alto(16));
+        x.combinar(row, A, row, HORA, sSupEnc);
+        x.texto(row, A, "SUPERVISOR", sSupEnc);
+        x.texto(row, MODULO, "MODULO", sSupEnc);
+        x.texto(row, PERSONAS, "VARIEDAD", sSupEnc);
+        x.texto(row, JABAS, "JABAS", sSupEnc);
+        row++;
 
         List<ResumenSupervisor> sups = r.supervisores();
-        List<ProcesadoDia> porDia = r.porDia();
-        int filasZona = Math.max(sups.size(), arrastre ? porDia.size() + 1 : 0);
         int zIni = row;
         String rangoMod = abs(tIni, MODULO) + ":" + abs(tFin, MODULO);
         String rangoSup = abs(tIni, SUP) + ":" + abs(tFin, SUP);
         String rangoJab = abs(tIni, JABAS) + ":" + abs(tFin, JABAS);
-        for (int k = 0; k < filasZona; k++) {
-            int fr = zIni + k;
-            x.altoFila(fr, alto(24));
-            if (k < sups.size()) {
-                ResumenSupervisor s = sups.get(k);
-                x.combinar(fr, A, fr, HORA, sSupNom);
-                x.texto(fr, A, s.supervisor(), sSupNom);
-                x.texto(fr, MODULO, s.modulo(), sSupMod);
-                x.texto(fr, PERSONAS, s.variedades() == null ? "" : s.variedades().toUpperCase(Locale.forLanguageTag("es-PE")), sSupVar);
-                x.formula(fr, JABAS, "SUMIFS(" + rangoJab + "," + rangoMod + "," + abs(fr, MODULO) + "," + rangoSup + ","
-                        + "\"" + s.supervisor().replace("\"", "\"\"") + "\")", d(s.jabas()), sSupJab);
-                x.texto(fr, TOTAL, "JABAS", sSupEtiq);
-            }
-            if (arrastre) {
-                if (k < porDia.size()) {
-                    ProcesadoDia dia = porDia.get(k);
-                    x.texto(fr, REND, "PROCESADO\n" + fechaPunto(dia.fecha()), sDiaEtiq);
-                    x.numero(fr, OBS1, d(dia.jabas()), sDiaVal);
-                    x.texto(fr, OBS2, "JABAS", sDiaJabas);
-                } else if (k == porDia.size()) {
-                    x.formula(fr, OBS1, ref(pieAcum, JABAS), d(r.procesadoDia()), sDiaTotVal);
-                    x.texto(fr, OBS2, "JABAS", sDiaTotJabas);
-                }
-            }
+        for (ResumenSupervisor s : sups) {
+            x.altoFila(row, alto(20));
+            int estiloNombre = s.resaltado() ? sSupNomResaltado : sSupNom;
+            x.combinar(row, A, row, HORA, estiloNombre);
+            x.texto(row, A, s.supervisor(), estiloNombre);
+            x.texto(row, MODULO, s.modulo(), sSupMod);
+            x.texto(row, PERSONAS, s.variedades() == null ? "" : s.variedades().toUpperCase(Locale.forLanguageTag("es-PE")), sSupVar);
+            x.formula(row, JABAS, "SUMIFS(" + rangoJab + "," + rangoMod + "," + abs(row, MODULO) + "," + rangoSup + ","
+                    + "\"" + s.supervisor().replace("\"", "\"\"") + "\")", d(s.jabas()), sSupJab);
+            row++;
         }
-        row = zIni + filasZona;
 
-        // TOTAL del resumen por supervisor
-        x.altoFila(row, alto(12));
-        row++;
-        int filaTotSup = row;
-        x.altoFila(filaTotSup, alto(12));
-        x.texto(filaTotSup, PERSONAS, "TOTAL", sSupEtiq);
+        x.altoFila(row, alto(14));
+        x.texto(row, PERSONAS, "TOTAL", sSupEtiq);
         if (sups.isEmpty()) {
-            x.numero(filaTotSup, JABAS, 0, sSupTotJab);
+            x.numero(row, JABAS, 0, sSupTotJab);
         } else {
-            x.formula(filaTotSup, JABAS, "SUM(" + ref(zIni, JABAS) + ":" + ref(zIni + sups.size() - 1, JABAS) + ")",
+            x.formula(row, JABAS, "SUM(" + ref(zIni, JABAS) + ":" + ref(row - 1, JABAS) + ")",
                     d(r.totalSupervisores()), sSupTotJab);
         }
-        x.texto(filaTotSup, TOTAL, "JABAS", sSupEtiq);
 
         return x.generar();
     }
 
     // ====================================================================== utilidades
 
-    /** Etiqueta (G:H combinadas) + valor (I) + "JABAS" (J) de una fila de indicadores. */
-    private static void indicador(XlsxMinimo x, int fila, String etiqueta, int sEtiq, int sTxt) {
+    /** Etiqueta (G:H combinadas) de una fila de indicadores. */
+    private static void indicador(XlsxMinimo x, int fila, String etiqueta, int sEtiq) {
         x.altoFila(fila, alto(ALTO_IND));
         x.combinar(fila, ACUM, fila, REND, sEtiq);
         x.texto(fila, ACUM, etiqueta, sEtiq);
-        x.texto(fila, OBS2, "JABAS", sTxt);
     }
 
     private static Estilo est(double tam, boolean negrita, String color, String relleno, String borde,
                               String horizontal, boolean ajustar, String formato) {
         return new Estilo(pt(tam), negrita, color, relleno, borde, horizontal, "center", ajustar, formato);
-    }
-
-    /** Hay arrastre cuando lo procesado proviene de mas de una fecha de cosecha (misma regla que la imagen). */
-    private static boolean conArrastre(Resultado r) {
-        return r.porDia().size() > 1;
     }
 
     private static String supervisorDe(HoraVid h, int indice) {
@@ -510,9 +483,5 @@ public final class ReporteVidXlsxRenderer {
 
     static String fechaCorta(LocalDate f) {
         return f == null ? "" : String.format("%02d-%s", f.getDayOfMonth(), MESES[f.getMonthValue() - 1]);
-    }
-
-    static String fechaPunto(LocalDate f) {
-        return f == null ? "" : String.format("%02d.%02d", f.getDayOfMonth(), f.getMonthValue());
     }
 }

@@ -1,5 +1,8 @@
 package pe.betaagroindustrial.avance.proceso.materiaprima;
 
+import java.time.LocalDate;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVidService;
+import pe.betaagroindustrial.avance.common.exception.BusinessRuleException;
 import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,8 +34,8 @@ public class MateriaPrimaPlanService {
     }
 
     /**
-     * Upsert por variedad: si ya existe un ingreso registrado para esta
-     * variedad en este proceso diario, se ACTUALIZA con el nuevo
+     * Upsert por variedad y fecha de cosecha: si ya existe un ingreso de esa
+     * variedad y fecha en este proceso diario, se ACTUALIZA con el nuevo
      * acumulado (no se suma). Si no existe, se crea.
      */
     @Transactional
@@ -42,14 +45,17 @@ public class MateriaPrimaPlanService {
         Variedad variedad = variedadRepository.findById(request.variedadId())
                 .orElseThrow(() -> ResourceNotFoundException.of("Variedad", request.variedadId()));
 
+        LocalDate cosecha = fechaCosecha(proceso, request.fechaCosecha());
+
         MateriaPrimaPlan ingreso = materiaPrimaPlanRepository
-                .findByProcesoDiarioIdAndVariedadId(procesoDiarioId, request.variedadId())
+                .findByProcesoDiarioIdAndVariedadIdAndFechaCosecha(procesoDiarioId, request.variedadId(), cosecha)
                 .orElseGet(() -> {
                     short siguienteOrden = (short) materiaPrimaPlanRepository
                             .findByProcesoDiarioIdOrderByOrdenAsc(procesoDiarioId).size();
                     return MateriaPrimaPlan.builder()
                             .procesoDiario(proceso)
                             .variedad(variedad)
+                            .fechaCosecha(cosecha)
                             .orden(siguienteOrden)
                             .build();
                 });
@@ -58,6 +64,17 @@ public class MateriaPrimaPlanService {
         ingreso.setKilosPlan(request.kilos());
 
         return toResponse(materiaPrimaPlanRepository.save(ingreso));
+    }
+
+    /** Solo la plantilla Vid distingue fechas de cosecha; el resto registra el dia del proceso. */
+    private static LocalDate fechaCosecha(ProcesoDiario proceso, LocalDate pedida) {
+        if (pedida == null || !AvanceVidService.usaPlantillaVid(proceso)) {
+            return proceso.getFecha();
+        }
+        if (pedida.isAfter(proceso.getFecha())) {
+            throw new BusinessRuleException("La fecha de cosecha no puede ser posterior a la fecha del proceso.");
+        }
+        return pedida;
     }
 
     private ProcesoDiario cargarProceso(Long id) {
@@ -75,7 +92,8 @@ public class MateriaPrimaPlanService {
                 ingreso.getJabasPlan(),
                 ingreso.getKilosPlan(),
                 ingreso.getPesoPromedioPorJaba(),
-                ingreso.getUpdatedAt()
+                ingreso.getUpdatedAt(),
+                ingreso.getFechaCosecha()
         );
     }
 }

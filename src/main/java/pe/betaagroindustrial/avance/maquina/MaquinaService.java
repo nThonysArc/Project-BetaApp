@@ -1,5 +1,7 @@
 package pe.betaagroindustrial.avance.maquina;
 
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
+import pe.betaagroindustrial.avance.planta.PlantaProcesoRepository;
 import pe.betaagroindustrial.avance.security.AccesoActual;
 import pe.betaagroindustrial.avance.common.exception.BusinessRuleException;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ public class MaquinaService {
     private final MaquinaRepository maquinaRepository;
     private final CampanaRepository campanaRepository;
     private final UsuarioRepository usuarioRepository;
+    private final PlantaProcesoRepository plantaRepository;
 
     /**
      * Por defecto solo trae maquinas activas. incluirInactivas=true trae
@@ -52,6 +55,7 @@ public class MaquinaService {
                 .campana(campana)
                 .nombre(request.nombre())
                 .supervisor(supervisor)
+                .planta(resolverPlanta(request.plantaId(), campana, null))
                 .orden(request.orden() != null ? request.orden() : 0)
                 .activo(true)
                 .build();
@@ -72,6 +76,7 @@ public class MaquinaService {
         maquina.setSupervisor(
                 resolverSupervisor(request.supervisorId(), maquina.getCampana(), maquina.getSupervisor()));
         maquina.setOrden(request.orden() != null ? request.orden() : maquina.getOrden());
+        maquina.setPlanta(resolverPlanta(request.plantaId(), maquina.getCampana(), maquina.getPlanta()));
 
         return toResponse(maquinaRepository.save(maquina));
     }
@@ -107,6 +112,26 @@ public class MaquinaService {
         return supervisor;
     }
 
+    /** La planta debe ser de la sede de la campana y estar activa; la que ya tenia se conserva. */
+    private PlantaProceso resolverPlanta(Long plantaId, Campana campana, PlantaProceso actual) {
+        Long sedeId = campana.getSede().getId();
+        if (actual != null && (plantaId == null || actual.getId().equals(plantaId))) {
+            return actual;
+        }
+        if (plantaId == null) {
+            return plantaRepository.findFirstBySedeIdAndActivaTrueOrderByOrdenAscIdAsc(sedeId)
+                    .orElseThrow(() -> new BusinessRuleException(
+                            "La sede " + campana.getSede().getNombre() + " no tiene plantas activas."));
+        }
+        PlantaProceso planta = plantaRepository.findById(plantaId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Planta", plantaId));
+        if (!planta.getSede().getId().equals(sedeId) || !planta.isActiva()) {
+            throw new BusinessRuleException("La planta " + planta.getNombre()
+                    + " no está disponible en la sede " + campana.getSede().getNombre() + ".");
+        }
+        return planta;
+    }
+
     private Campana exigirAccesoACampana(Long campanaId) {
         Campana campana = campanaRepository.findById(campanaId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Campaña", campanaId));
@@ -122,6 +147,10 @@ public class MaquinaService {
     }
 
     private MaquinaResponse toResponse(Maquina maquina) {
+        PlantaProceso planta = maquina.getPlanta();
+        Long principalId = plantaRepository
+                .findFirstBySedeIdAndActivaTrueOrderByOrdenAscIdAsc(planta.getSede().getId())
+                .map(PlantaProceso::getId).orElse(null);
         return new MaquinaResponse(
                 maquina.getId(),
                 maquina.getCampana().getId(),
@@ -129,7 +158,11 @@ public class MaquinaService {
                 maquina.getSupervisor() != null ? maquina.getSupervisor().getId() : null,
                 maquina.getSupervisor() != null ? maquina.getSupervisor().getNombreCompleto() : null,
                 maquina.getOrden(),
-                maquina.isActivo()
+                maquina.isActivo(),
+                planta.getId(),
+                planta.getNombre(),
+                planta.getOrden(),
+                planta.getId().equals(principalId)
         );
     }
 }

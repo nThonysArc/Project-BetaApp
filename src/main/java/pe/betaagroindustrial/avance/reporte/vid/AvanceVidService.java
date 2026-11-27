@@ -1,5 +1,9 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
+import pe.betaagroindustrial.avance.planta.PlantaProcesoRepository;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Lote;
+import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Planta;
 import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +54,7 @@ public class AvanceVidService {
     private final ProcesoDiarioRepository procesoDiarioRepository;
     private final CorteRepository corteRepository;
     private final MateriaPrimaPlanRepository materiaPrimaPlanRepository;
+    private final PlantaProcesoRepository plantaRepository;
 
     private record Calculo(ProcesoDiario proceso, List<HoraVid> horas, Resultado resultado, List<Advertencia> advertencias) {
     }
@@ -97,8 +102,8 @@ public class AvanceVidService {
 
     private static String titulo(ProcesoDiario proceso) {
         Short anio = proceso.getCampana().getAnio();
-        return "AVANCE POR HORA DE SELECCIÓN " + nombreProducto(proceso).toUpperCase(Locale.ROOT) + (anio != null ? " " + anio : "")
-                + " - " + proceso.getCampana().getSede().getNombre().toUpperCase(Locale.ROOT);
+        return "AVANCE POR HORA DE SELECCIÓN " + nombreProducto(proceso).toUpperCase(Locale.ROOT)
+                + (anio != null ? " " + anio : "");
     }
 
     public static boolean usaPlantillaVid(ProcesoDiario proceso) {
@@ -119,11 +124,22 @@ public class AvanceVidService {
         Long campanaId = proceso.getCampana().getId();
 
         List<Corte> cortes = corteRepository.findByProcesoDiarioIdOrderByNumeroCorteAsc(procesoId);
-        List<HoraVid> horas = AvanceVid.numerar(cortes.stream().map(this::mapearHora).toList());
-
-        BigDecimal ingresoDia = materiaPrimaPlanRepository.findByProcesoDiarioIdOrderByOrdenAsc(procesoId).stream()
+        List<MateriaPrimaPlan> ingresos = materiaPrimaPlanRepository.findByProcesoDiarioIdOrderByOrdenAsc(procesoId);
+        BigDecimal ingresoDia = ingresos.stream()
                 .map(MateriaPrimaPlan::getJabasPlan)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<Lote> ingresosDia = ingresos.stream()
+                .map(i -> new Lote(i.getFechaCosecha(), i.getJabasPlan()))
+                .toList();
+        List<Lote> ingresosAnteriores = materiaPrimaPlanRepository
+                .agruparAnterioresPorCosecha(campanaId, proceso.getFecha()).stream()
+                .map(l -> new Lote(l.fechaCosecha(), l.jabas()))
+                .toList();
+        Long principalId = plantaRepository
+                .findFirstBySedeIdAndActivaTrueOrderByOrdenAscIdAsc(proceso.getCampana().getSede().getId())
+                .map(PlantaProceso::getId).orElse(null);
+        List<HoraVid> horas = AvanceVid.numerar(cortes.stream().map(c -> mapearHora(c, principalId)).toList());
+
         Contexto ctx = new Contexto(
                 proceso.getFecha(),
                 ingresoDia,
@@ -131,13 +147,15 @@ public class AvanceVidService {
                 corteRepository.sumarJabasAnteriores(campanaId, proceso.getFecha()),
                 proceso.getProyeccionJabas(),
                 proceso.getStockAnteriorJabas(),
-                proceso.getStockAnteriorFecha());
+                proceso.getStockAnteriorFecha(),
+                ingresosDia,
+                ingresosAnteriores);
 
         Resultado resultado = AvanceVid.calcular(horas, ctx);
         return new Calculo(proceso, horas, resultado, ValidadorAvanceVid.validar(horas, resultado));
     }
 
-    private HoraVid mapearHora(Corte corte) {
+    private HoraVid mapearHora(Corte corte, Long principalId) {
         List<CorteDetalle> detalles = new ArrayList<>(corte.getDetalles());
         detalles.sort(Comparator.comparing((CorteDetalle d) -> d.getOrden() == null ? 0 : d.getOrden())
                 .thenComparing(d -> d.getId() == null ? 0L : d.getId()));
@@ -157,7 +175,8 @@ public class AvanceVidService {
                     d.getJabas(),
                     sup != null ? sup.getNombreCompleto() : null,
                     cm != null ? cm.getObservacion() : null,
-                    cm != null && cm.isAlmuerzo()));
+                    cm != null && cm.isAlmuerzo(),
+                    planta(d.getMaquina().getPlanta(), principalId)));
         }
         return new HoraVid(
                 corte.getNumeroCorte(),
@@ -166,6 +185,10 @@ public class AvanceVidService {
                 corte.getFechaCosecha(),
                 corte.getJabasTotalAjustado(),
                 modulos);
+    }
+
+    private static Planta planta(PlantaProceso p, Long principalId) {
+        return new Planta(p.getId(), p.getNombre(), p.getOrden(), p.getId().equals(principalId));
     }
 
     /** Fotos del producto: "Vid" -> /reporte/producto-vid.png y producto-vid-izq.png (null si no existen; el reporte las omite). */

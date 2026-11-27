@@ -7,6 +7,10 @@ public record MaquinaResponse(
         Long supervisorId,
         String supervisorNombre,
         Short orden,
-        boolean activo
+        boolean activo,
+        Long plantaId,
+        String plantaNombre,
+        Short plantaOrden,
+        boolean plantaPrincipal
 ) {
 }

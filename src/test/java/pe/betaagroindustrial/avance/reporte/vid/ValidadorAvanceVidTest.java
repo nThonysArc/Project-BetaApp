@@ -115,14 +115,13 @@ class ValidadorAvanceVidTest {
     }
 
     @Test
-    void unTotalAjustadoADistintoDeLaSumaDescuadraLaHoraYElDia() {
+    void unTotalAjustadoADistintoDeLaSumaDescuadraLaHoraYElResumen() {
         HoraVid ajustada = new HoraVid(1, t(8, 0), t(9, 0), D28, BigDecimal.valueOf(90),
                 List.of(modulo(1, 10, 100, "ANA", null)));
 
         List<Advertencia> adv = validar(List.of(ajustada));
 
         assertEquals(1, cuantas(adv, ValidadorAvanceVid.TOTAL_AJUSTADO));
-        assertEquals(1, cuantas(adv, ValidadorAvanceVid.DIA_DESCUADRADO));
         assertEquals(1, cuantas(adv, ValidadorAvanceVid.SUPERVISOR_DESCUADRADO));
     }
 
