@@ -14,6 +14,7 @@ import pe.betaagroindustrial.avance.proceso.corte.CorteMaquina;
 import pe.betaagroindustrial.avance.proceso.corte.CorteRepository;
 import pe.betaagroindustrial.avance.proceso.materiaprima.MateriaPrimaPlan;
 import pe.betaagroindustrial.avance.proceso.materiaprima.MateriaPrimaPlanRepository;
+import pe.betaagroindustrial.avance.reporte.ReporteVidXlsxRenderer;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Contexto;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.HoraVid;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ModuloHora;
@@ -71,14 +72,31 @@ public class AvanceVidService {
     @Transactional(readOnly = true)
     public byte[] generarPng(ProcesoDiario proceso) {
         Calculo c = calcular(proceso);
-        Short anio = proceso.getCampana().getAnio();
-        String nombreProducto = proceso.getCampana().getProducto().getNombre();
-        String producto = nombreProducto;
-        String titulo = "AVANCE POR HORA DE SELECCIÓN " + producto.toUpperCase(Locale.ROOT) + (anio != null ? " " + anio : "");
         return ReporteVidRenderer.renderizarPng(
-                new ReporteVidRenderer.Entrada(titulo, proceso.getFecha(), c.resultado(), leerRecurso(RUTA_LOGO),
-                        leerFoto(producto, "-izq"), leerFoto(producto, "")),
+                new ReporteVidRenderer.Entrada(titulo(proceso), proceso.getFecha(), c.resultado(), leerRecurso(RUTA_LOGO),
+                        leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), "")),
                 ESCALA);
+    }
+
+    /**
+     * Libro de Excel del avance de Vid: mismo diseno que la imagen, datos base editables y totales como
+     * formulas. Usa EL MISMO calculo que la imagen, asi ambos muestran siempre los mismos numeros.
+     */
+    @Transactional(readOnly = true)
+    public byte[] generarXlsx(ProcesoDiario proceso) {
+        Calculo c = calcular(proceso);
+        return ReporteVidXlsxRenderer.renderizar(
+                new ReporteVidXlsxRenderer.Entrada(titulo(proceso), proceso.getFecha(), c.resultado(), c.horas(),
+                        leerRecurso(RUTA_LOGO), leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), "")));
+    }
+
+    private static String nombreProducto(ProcesoDiario proceso) {
+        return proceso.getCampana().getProducto().getNombre();
+    }
+
+    private static String titulo(ProcesoDiario proceso) {
+        Short anio = proceso.getCampana().getAnio();
+        return "AVANCE POR HORA DE SELECCIÓN " + nombreProducto(proceso).toUpperCase(Locale.ROOT) + (anio != null ? " " + anio : "");
     }
 
     public static boolean usaPlantillaVid(ProcesoDiario proceso) {

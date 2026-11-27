@@ -17,7 +17,7 @@ import static pe.betaagroindustrial.avance.reporte.ReporteExcelRenderer.*;
 import static pe.betaagroindustrial.avance.reporte.XlsxMinimo.ref;
 
 /**
- * Exporta el reporte de avance (Arandano) a un libro de Excel con el MISMO diseno que la imagen:
+ * Exporta el reporte de avance (Arandano) a un libro de Excel con el MISMO diseño que la imagen:
  * mismas columnas (proporcionales), colores, celdas combinadas, alturas de fila y logo/foto.
  *
  * Los datos base (jabas, peso por viaje, empacadores, materia prima) son valores editables; todo lo

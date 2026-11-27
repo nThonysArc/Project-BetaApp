@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.betaagroindustrial.avance.common.exception.BusinessRuleException;
 import pe.betaagroindustrial.avance.common.exception.ResourceNotFoundException;
 import pe.betaagroindustrial.avance.maquina.Maquina;
 import pe.betaagroindustrial.avance.proceso.ProcesoDiario;
@@ -71,7 +70,7 @@ public class ReporteImagenService {
     }
 
     /**
-     * Libro de Excel con el mismo diseno del reporte (solo Arandano por ahora). Datos base editables y
+     * Libro de Excel con el mismo diseno del reporte (Arandano y Vid; cada producto con su plantilla). Datos base editables y
      * totales como formulas, para poder seguir trabajando el avance aunque el sistema no este disponible.
      */
     @Transactional(readOnly = true)
@@ -79,7 +78,7 @@ public class ReporteImagenService {
         ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
                 .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
         if (AvanceVidService.usaPlantillaVid(proceso)) {
-            throw new BusinessRuleException("La exportacion a Excel aun no esta disponible para este producto (solo Arandano).");
+            return avanceVidService.generarXlsx(proceso);
         }
         return ReporteXlsxRenderer.renderizar(construirDatos(proceso));
     }
@@ -94,7 +93,9 @@ public class ReporteImagenService {
                 .replaceAll("[^A-Za-z0-9 ]", " ")
                 .trim().replaceAll("\\s+", " ")
                 .toUpperCase(Locale.ROOT);
-        return "AVANCE POR HORA PROCESO " + producto + " " + proceso.getFecha() + ".xlsx";
+        // Vid se llama "seleccion" (como su avance y su mensaje de WhatsApp); el resto, "proceso".
+        String tipo = AvanceVidService.usaPlantillaVid(proceso) ? "SELECCION" : "PROCESO";
+        return "AVANCE POR HORA " + tipo + " " + producto + " " + proceso.getFecha() + ".xlsx";
     }
 
     /**
