@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.proceso.materiaprima;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ public class MateriaPrimaPlanService {
 
     @Transactional(readOnly = true)
     public List<IngresoMateriaPrimaResponse> listar(Long procesoDiarioId) {
+        cargarProceso(procesoDiarioId);
         return materiaPrimaPlanRepository.findByProcesoDiarioIdOrderByOrdenAsc(procesoDiarioId).stream()
                 .map(this::toResponse)
                 .toList();
@@ -35,8 +37,7 @@ public class MateriaPrimaPlanService {
      */
     @Transactional
     public IngresoMateriaPrimaResponse actualizar(Long procesoDiarioId, IngresoMateriaPrimaRequest request) {
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
+        ProcesoDiario proceso = cargarProceso(procesoDiarioId);
 
         Variedad variedad = variedadRepository.findById(request.variedadId())
                 .orElseThrow(() -> ResourceNotFoundException.of("Variedad", request.variedadId()));
@@ -57,6 +58,13 @@ public class MateriaPrimaPlanService {
         ingreso.setKilosPlan(request.kilos());
 
         return toResponse(materiaPrimaPlanRepository.save(ingreso));
+    }
+
+    private ProcesoDiario cargarProceso(Long id) {
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+        return proceso;
     }
 
     private IngresoMateriaPrimaResponse toResponse(MateriaPrimaPlan ingreso) {

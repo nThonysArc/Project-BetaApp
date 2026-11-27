@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.proceso;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ public class ProcesoDiarioService {
      */
     @Transactional(readOnly = true)
     public ProcesoDiarioResponse obtenerPorCampanaYFecha(Long campanaId, LocalDate fecha) {
+        exigirAccesoACampana(campanaId);
         return procesoDiarioRepository.findByCampanaIdAndFecha(campanaId, fecha)
                 .map(this::toResponse)
                 .orElseThrow(() -> ResourceNotFoundException.of(
@@ -52,6 +54,7 @@ public class ProcesoDiarioService {
      */
     @Transactional(readOnly = true)
     public List<ProcesoDiarioResponse> listarPorCampana(Long campanaId) {
+        exigirAccesoACampana(campanaId);
         return procesoDiarioRepository.findByCampanaIdOrderByFechaDesc(campanaId).stream()
                 .map(this::toResponse)
                 .toList();
@@ -59,8 +62,7 @@ public class ProcesoDiarioService {
 
     @Transactional
     public ProcesoDiarioResponse crear(ProcesoDiarioRequest request) {
-        Campana campana = campanaRepository.findById(request.campanaId())
-                .orElseThrow(() -> ResourceNotFoundException.of("Campana", request.campanaId()));
+        Campana campana = exigirAccesoACampana(request.campanaId());
 
         procesoDiarioRepository.findByCampanaIdAndFecha(campana.getId(), request.fecha())
                 .ifPresent(p -> {
@@ -137,8 +139,17 @@ public class ProcesoDiarioService {
     }
 
     private ProcesoDiario buscarOFallar(Long id) {
-        return procesoDiarioRepository.findById(id)
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+        return proceso;
+    }
+
+    private Campana exigirAccesoACampana(Long campanaId) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Campana", campanaId));
+        AccesoActual.exigirSede(campana.getSede().getId());
+        return campana;
     }
 
     private ProcesoDiarioResponse toResponse(ProcesoDiario proceso) {
@@ -152,7 +163,9 @@ public class ProcesoDiarioService {
                 totalCortes,
                 proceso.getProyeccionJabas(),
                 proceso.getStockAnteriorJabas(),
-                proceso.getStockAnteriorFecha()
+                proceso.getStockAnteriorFecha(),
+                proceso.getCampana().getSede().getId(),
+                proceso.getCampana().getSede().getNombre()
         );
     }
 }

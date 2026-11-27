@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.campana;
 
+import pe.betaagroindustrial.avance.sede.Sede;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,6 +28,10 @@ public class Campana extends Auditable {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "producto_id", nullable = false)
     private Producto producto;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "sede_id", nullable = false)
+    private Sede sede;
 
     @Column(name = "nombre", nullable = false, length = 120)
     private String nombre;

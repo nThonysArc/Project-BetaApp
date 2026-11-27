@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.maquina;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ public class MaquinaKatoService {
 
     @Transactional(readOnly = true)
     public List<MaquinaKatoResponse> listarPorMaquina(Long maquinaId, boolean incluirInactivos) {
+        cargarMaquina(maquinaId);
         List<MaquinaKato> katos = incluirInactivos
                 ? maquinaKatoRepository.findByMaquinaIdOrderByOrdenAsc(maquinaId)
                 : maquinaKatoRepository.findByMaquinaIdAndActivoTrueOrderByOrdenAsc(maquinaId);
@@ -26,8 +28,7 @@ public class MaquinaKatoService {
 
     @Transactional
     public MaquinaKatoResponse crear(MaquinaKatoRequest request) {
-        Maquina maquina = maquinaRepository.findById(request.maquinaId())
-                .orElseThrow(() -> ResourceNotFoundException.of("Maquina", request.maquinaId()));
+        Maquina maquina = cargarMaquina(request.maquinaId());
 
         MaquinaKato kato = MaquinaKato.builder()
                 .maquina(maquina)
@@ -62,8 +63,17 @@ public class MaquinaKatoService {
     }
 
     private MaquinaKato buscarOFallar(Long id) {
-        return maquinaKatoRepository.findById(id)
+        MaquinaKato kato = maquinaKatoRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("MaquinaKato", id));
+        AccesoActual.exigirSede(kato.getMaquina().getCampana().getSede().getId());
+        return kato;
+    }
+
+    private Maquina cargarMaquina(Long id) {
+        Maquina maquina = maquinaRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Maquina", id));
+        AccesoActual.exigirSede(maquina.getCampana().getSede().getId());
+        return maquina;
     }
 
     private MaquinaKatoResponse toResponse(MaquinaKato kato) {

@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.usuario;
 
+import pe.betaagroindustrial.avance.sede.SedeResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class UsuarioAdminService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SedeResolver sedeResolver;
 
     @Transactional(readOnly = true)
     public List<UsuarioAdminResponse> listar() {
@@ -84,6 +86,8 @@ public class UsuarioAdminService {
                 .permisos(permisosAGuardar(request.rol(), permisos))
                 .build();
 
+        asignarSedes(usuario, request);
+
         return toResponse(usuarioRepository.save(usuario));
     }
 
@@ -122,9 +126,15 @@ public class UsuarioAdminService {
             usuario.setPasswordHash(passwordEncoder.encode(request.password()));
         }
 
+        // Al dejar de ser super admin no se hereda el acceso a todas las sedes sin pedirlo.
+        if (usuario.getRol() == Rol.SUPER_ADMIN && request.rol() != Rol.SUPER_ADMIN) {
+            usuario.setTodasLasSedes(false);
+        }
         usuario.setNombreCompleto(request.nombreCompleto().trim());
         usuario.setRol(request.rol());
         usuario.setActivo(seraActivo);
+
+        asignarSedes(usuario, request);
 
         // Reemplazo en el lugar de la coleccion (Hibernate calcula el diff de filas)
         if (request.permisos() != null || request.rol() == Rol.SUPER_ADMIN) {
@@ -133,6 +143,32 @@ public class UsuarioAdminService {
         }
 
         return toResponse(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * SUPER_ADMIN ve todas. Para el resto: "todas", o una sede concreta. Sin ninguno de los dos
+     * datos se conserva lo que tenia; un usuario nuevo toma la unica sede posible o se rechaza.
+     */
+    private void asignarSedes(Usuario usuario, UsuarioAdminRequest request) {
+        if (usuario.getRol() == Rol.SUPER_ADMIN || Boolean.TRUE.equals(request.todasLasSedes())) {
+            usuario.setTodasLasSedes(true);
+            usuario.setSede(null);
+            return;
+        }
+        if (request.sedeId() != null) {
+            // Reenviar la sede que ya tenia no la vuelve a validar (puede estar inactiva).
+            if (usuario.getSede() == null || !usuario.getSede().getId().equals(request.sedeId())) {
+                usuario.setSede(sedeResolver.resolver(request.sedeId()));
+            }
+            usuario.setTodasLasSedes(false);
+            return;
+        }
+        // Sin datos de sede: quien ya ve todas o ya tiene sede se queda igual.
+        boolean pideUnaSola = Boolean.FALSE.equals(request.todasLasSedes());
+        if (usuario.getSede() == null && (pideUnaSola || !usuario.isTodasLasSedes())) {
+            usuario.setSede(sedeResolver.resolver(null));
+            usuario.setTodasLasSedes(false);
+        }
     }
 
     /** SUPER_ADMIN no guarda filas (tiene todo); el resto guarda lo marcado mas sus dependencias. */
@@ -147,6 +183,9 @@ public class UsuarioAdminService {
         return new UsuarioAdminResponse(
                 u.getId(), u.getNombreCompleto(), u.getEmail(), u.getRol().name(), u.isActivo(),
                 !u.getEmail().endsWith(DOMINIO_SIN_ACCESO),
-                u.permisosEfectivos().stream().map(Enum::name).sorted().toList());
+                u.permisosEfectivos().stream().map(Enum::name).sorted().toList(),
+                u.getSede() != null ? u.getSede().getId() : null,
+                u.getSede() != null ? u.getSede().getNombre() : null,
+                u.accedeATodasLasSedes());
     }
 }

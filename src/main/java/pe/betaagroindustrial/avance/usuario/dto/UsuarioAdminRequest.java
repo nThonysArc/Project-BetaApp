@@ -24,6 +24,10 @@ public record UsuarioAdminRequest(
         @Size(min = 8, max = 100) String password,
         @NotNull Rol rol,
         Boolean activo,
-        Set<Permiso> permisos
+        Set<Permiso> permisos,
+        /** Sede del usuario. Se ignora si todasLasSedes es true o el rol es SUPER_ADMIN. */
+        Long sedeId,
+        /** null = no cambia (al editar). */
+        Boolean todasLasSedes
 ) {
 }

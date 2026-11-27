@@ -7,7 +7,9 @@ import java.util.Optional;
 
 public interface CampanaRepository extends JpaRepository<Campana, Long> {
 
-    Optional<Campana> findByProductoIdAndActivaTrue(Long productoId);
+    Optional<Campana> findByProductoIdAndSedeIdAndActivaTrue(Long productoId, Long sedeId);
+
+    boolean existsBySedeIdAndActivaTrue(Long sedeId);
 
     List<Campana> findByActivaTrue();
 }

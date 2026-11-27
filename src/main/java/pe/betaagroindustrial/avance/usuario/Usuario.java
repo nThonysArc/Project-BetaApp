@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.usuario;
 
+import pe.betaagroindustrial.avance.sede.Sede;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -48,6 +49,15 @@ public class Usuario extends Auditable implements UserDetails {
     @Builder.Default
     private boolean activo = true;
 
+    /** Sede en la que trabaja. Null si trabaja en todas. EAGER: se lee en cada request. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "sede_id")
+    private Sede sede;
+
+    @Column(name = "todas_las_sedes", nullable = false)
+    @Builder.Default
+    private boolean todasLasSedes = false;
+
     /**
      * Permisos marcados en la checklist del usuario. EAGER porque se leen en cada request al
      * armar las autoridades (fuera de cualquier sesion de Hibernate). Para SUPER_ADMIN esta
@@ -64,6 +74,16 @@ public class Usuario extends Auditable implements UserDetails {
     public Set<Permiso> permisosEfectivos() {
         return rol == Rol.SUPER_ADMIN ? EnumSet.allOf(Permiso.class)
                 : (permisos.isEmpty() ? EnumSet.noneOf(Permiso.class) : EnumSet.copyOf(permisos));
+    }
+
+    /** El super admin siempre ve todas las sedes. */
+    public boolean accedeATodasLasSedes() {
+        return rol == Rol.SUPER_ADMIN || todasLasSedes;
+    }
+
+    /** Sin sede asignada (y sin "todas") no se accede a ninguna. */
+    public boolean puedeAccederSede(Long sedeId) {
+        return accedeATodasLasSedes() || (sede != null && sede.getId().equals(sedeId));
     }
 
     // ===== UserDetails =====

@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.reporte.vivo;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,8 +56,10 @@ public class AvanceVivoService {
     // ----------------------------------------------------------------------
 
     private ProcesoDiario cargar(Long id) {
-        return procesoDiarioRepository.findById(id)
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+        return proceso;
     }
 
     /** "cantidad:ultimaModificacion" de cada tabla que alimenta el reporte, unidas. Cambia con cualquier edicion. */

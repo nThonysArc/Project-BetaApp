@@ -33,12 +33,17 @@ class ReporteXlsxRendererTest {
         List<MaquinaCorteReporte> ms = List.of(
                 new MaquinaCorteReporte(1L, "Juan Perez", "", false),
                 new MaquinaCorteReporte(2L, "Ana Diaz", "Paro por limpieza", false));
+        // La observacion general solo se muestra si ninguna maquina de esa hora tiene la suya.
+        List<MaquinaCorteReporte> sinObservaciones = List.of(
+                new MaquinaCorteReporte(1L, "Juan Perez", "", false),
+                new MaquinaCorteReporte(2L, "Ana Diaz", "", false));
         CorteReporte c1 = new CorteReporte(LocalTime.of(7, 0), LocalTime.of(8, 0), LocalDate.of(2026, 11, 4), null,
                 BigDecimal.valueOf(1200), new BigDecimal("6000.0"),
                 List.of(fila(1, "KATO 1", "VENTURA/SEKOYA", 600, "3000.0", 6), fila(2, "KATO 1", "VENTURA", 600, "3000.0", 6)), ms);
         CorteReporte c2 = new CorteReporte(LocalTime.of(8, 0), LocalTime.of(9, 0), LocalDate.of(2026, 11, 4), "Proceso final",
                 BigDecimal.valueOf(1000), new BigDecimal("5000.0"),
-                List.of(fila(1, "KATO 1", "VENTURA", 500, "2500.0", 5), fila(2, "KATO 1", "VENTURA", 500, "2500.0", 5)), ms);
+                List.of(fila(1, "KATO 1", "VENTURA", 500, "2500.0", 5), fila(2, "KATO 1", "VENTURA", 500, "2500.0", 5)),
+                sinObservaciones);
         return new ReporteDatos("AVANCE DE PRODUCCION CAMPAÑA ARANDANOS 2026", LocalDate.of(2026, 11, 4),
                 List.of(new LoteReporte(LocalDate.of(2026, 11, 4), BigDecimal.valueOf(10000), new BigDecimal("50000.0"), "VENTURA")),
                 List.of(c1, c2), null, null);
@@ -81,6 +86,7 @@ class ReporteXlsxRendererTest {
         assertThat(hoja).contains("<f>IF(");           // kg por empacador
         assertThat(hoja).contains("<mergeCell ");      // celdas combinadas como en la imagen
         assertThat(hoja).contains("PROCESO FINAL");    // observacion general en una sola celda
+        assertThat(hoja).contains("PARO POR LIMPIEZA"); // observacion por maquina
         assertThat(hoja).contains("VENTURA/SEKOYA");   // variedades fusionadas por kato
     }
 

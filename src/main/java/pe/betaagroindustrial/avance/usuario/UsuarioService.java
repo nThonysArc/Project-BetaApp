@@ -1,5 +1,8 @@
 package pe.betaagroindustrial.avance.usuario;
 
+import pe.betaagroindustrial.avance.sede.Sede;
+import pe.betaagroindustrial.avance.sede.SedeResolver;
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -32,13 +35,19 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SedeResolver sedeResolver;
 
     @Transactional(readOnly = true)
     public List<UsuarioResumenResponse> listarPorRol(Rol rol, boolean incluirInactivos) {
         List<Usuario> usuarios = incluirInactivos
                 ? usuarioRepository.findByRolOrderByNombreCompletoAsc(rol)
                 : usuarioRepository.findByRolAndActivoTrueOrderByNombreCompletoAsc(rol);
-        return usuarios.stream().map(this::toResponse).toList();
+        // Cada quien ve a los de sus sedes (y a los que trabajan en todas).
+        return usuarios.stream()
+                .filter(u -> AccesoActual.todasLasSedes() || u.accedeATodasLasSedes()
+                        || (u.getSede() != null && AccesoActual.puedeSede(u.getSede().getId())))
+                .map(this::toResponse)
+                .toList();
     }
 
     @Transactional
@@ -61,12 +70,15 @@ public class UsuarioService {
             throw new BusinessRuleException("Ya existe un usuario con ese email.");
         }
 
+        Sede sede = sedeResolver.resolver(request.sedeId());
+
         Usuario supervisor = Usuario.builder()
                 .nombreCompleto(request.nombreCompleto().trim())
                 .email(email)
                 .passwordHash(passwordEncoder.encode(password))
                 .rol(Rol.SUPERVISOR)
                 .activo(true)
+                .sede(sede)
                 .permisos(new java.util.HashSet<>(PlantillasPermisos.de(Rol.SUPERVISOR)))
                 .build();
 
@@ -77,6 +89,15 @@ public class UsuarioService {
     public UsuarioResumenResponse actualizarSupervisor(Long id, SupervisorRequest request) {
         Usuario supervisor = buscarSupervisor(id);
         supervisor.setNombreCompleto(request.nombreCompleto().trim());
+        return toResponse(usuarioRepository.save(supervisor));
+    }
+
+    /** Asigna (o cambia) la sede de un supervisor. Quien lo pide debe tener acceso a ambas. */
+    @Transactional
+    public UsuarioResumenResponse asignarSede(Long id, Long sedeId) {
+        Usuario supervisor = buscarSupervisor(id);
+        supervisor.setSede(sedeResolver.resolver(sedeId));
+        supervisor.setTodasLasSedes(false);
         return toResponse(usuarioRepository.save(supervisor));
     }
 
@@ -100,10 +121,22 @@ public class UsuarioService {
         if (usuario.getRol() != Rol.SUPERVISOR) {
             throw new BusinessRuleException("Solo se pueden administrar usuarios con rol SUPERVISOR.");
         }
+        // Uno sin sede o de todas las sedes solo lo administra quien tambien ve todas.
+        if (usuario.accedeATodasLasSedes() || usuario.getSede() == null) {
+            if (!AccesoActual.todasLasSedes()) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "No tienes acceso a los datos de esa sede.");
+            }
+        } else {
+            AccesoActual.exigirSede(usuario.getSede().getId());
+        }
         return usuario;
     }
 
     private UsuarioResumenResponse toResponse(Usuario u) {
-        return new UsuarioResumenResponse(u.getId(), u.getNombreCompleto(), u.getRol().name(), u.isActivo());
+        return new UsuarioResumenResponse(u.getId(), u.getNombreCompleto(), u.getRol().name(), u.isActivo(),
+                u.getSede() != null ? u.getSede().getId() : null,
+                u.getSede() != null ? u.getSede().getNombre() : null,
+                u.accedeATodasLasSedes());
     }
 }

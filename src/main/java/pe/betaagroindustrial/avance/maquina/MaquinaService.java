@@ -1,5 +1,7 @@
 package pe.betaagroindustrial.avance.maquina;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
+import pe.betaagroindustrial.avance.common.exception.BusinessRuleException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class MaquinaService {
      */
     @Transactional(readOnly = true)
     public List<MaquinaResponse> listarPorCampana(Long campanaId, boolean incluirInactivas) {
+        exigirAccesoACampana(campanaId);
         List<Maquina> maquinas = incluirInactivas
                 ? maquinaRepository.findByCampanaIdOrderByOrdenAsc(campanaId)
                 : maquinaRepository.findByCampanaIdAndActivoTrueOrderByOrdenAsc(campanaId);
@@ -41,10 +44,9 @@ public class MaquinaService {
 
     @Transactional
     public MaquinaResponse crear(MaquinaRequest request) {
-        Campana campana = campanaRepository.findById(request.campanaId())
-                .orElseThrow(() -> ResourceNotFoundException.of("Campana", request.campanaId()));
+        Campana campana = exigirAccesoACampana(request.campanaId());
 
-        Usuario supervisor = resolverSupervisor(request.supervisorId());
+        Usuario supervisor = resolverSupervisor(request.supervisorId(), campana, null);
 
         Maquina maquina = Maquina.builder()
                 .campana(campana)
@@ -62,13 +64,13 @@ public class MaquinaService {
         Maquina maquina = buscarOFallar(id);
 
         if (!maquina.getCampana().getId().equals(request.campanaId())) {
-            Campana campana = campanaRepository.findById(request.campanaId())
-                    .orElseThrow(() -> ResourceNotFoundException.of("Campana", request.campanaId()));
-            maquina.setCampana(campana);
+            throw new BusinessRuleException(
+                    "Una maquina no se puede mover de campana. Registrala en la otra campana.");
         }
 
         maquina.setNombre(request.nombre());
-        maquina.setSupervisor(resolverSupervisor(request.supervisorId()));
+        maquina.setSupervisor(
+                resolverSupervisor(request.supervisorId(), maquina.getCampana(), maquina.getSupervisor()));
         maquina.setOrden(request.orden() != null ? request.orden() : maquina.getOrden());
 
         return toResponse(maquinaRepository.save(maquina));
@@ -88,17 +90,35 @@ public class MaquinaService {
         return toResponse(maquinaRepository.save(maquina));
     }
 
-    private Usuario resolverSupervisor(Long supervisorId) {
+    /** Un supervisor nuevo debe trabajar en la sede de la campana; el que ya estaba se conserva. */
+    private Usuario resolverSupervisor(Long supervisorId, Campana campana, Usuario actual) {
         if (supervisorId == null) {
             return null;
         }
-        return usuarioRepository.findById(supervisorId)
+        if (actual != null && actual.getId().equals(supervisorId)) {
+            return actual;
+        }
+        Usuario supervisor = usuarioRepository.findById(supervisorId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Usuario (supervisor)", supervisorId));
+        if (!supervisor.puedeAccederSede(campana.getSede().getId())) {
+            throw new BusinessRuleException("El supervisor " + supervisor.getNombreCompleto()
+                    + " no esta asignado a la sede " + campana.getSede().getNombre() + ".");
+        }
+        return supervisor;
+    }
+
+    private Campana exigirAccesoACampana(Long campanaId) {
+        Campana campana = campanaRepository.findById(campanaId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Campana", campanaId));
+        AccesoActual.exigirSede(campana.getSede().getId());
+        return campana;
     }
 
     private Maquina buscarOFallar(Long id) {
-        return maquinaRepository.findById(id)
+        Maquina maquina = maquinaRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("Maquina", id));
+        AccesoActual.exigirSede(maquina.getCampana().getSede().getId());
+        return maquina;
     }
 
     private MaquinaResponse toResponse(Maquina maquina) {

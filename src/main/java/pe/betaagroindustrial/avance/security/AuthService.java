@@ -38,7 +38,10 @@ public class AuthService {
                 usuario.getEmail(),
                 usuario.getNombreCompleto(),
                 usuario.getRol().name(),
-                usuario.permisosEfectivos().stream().map(Enum::name).sorted().toList()
+                usuario.permisosEfectivos().stream().map(Enum::name).sorted().toList(),
+                usuario.getSede() != null ? usuario.getSede().getId() : null,
+                usuario.getSede() != null ? usuario.getSede().getNombre() : null,
+                usuario.accedeATodasLasSedes()
         );
     }
 }

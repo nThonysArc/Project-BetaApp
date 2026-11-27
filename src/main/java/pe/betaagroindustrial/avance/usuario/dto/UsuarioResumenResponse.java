@@ -9,6 +9,9 @@ public record UsuarioResumenResponse(
         Long id,
         String nombreCompleto,
         String rol,
-        boolean activo
+        boolean activo,
+        Long sedeId,
+        String sedeNombre,
+        boolean todasLasSedes
 ) {
 }

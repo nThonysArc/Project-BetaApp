@@ -11,4 +11,6 @@ public interface ProcesoDiarioRepository extends JpaRepository<ProcesoDiario, Lo
     Optional<ProcesoDiario> findByCampanaIdAndFecha(Long campanaId, LocalDate fecha);
 
     List<ProcesoDiario> findByCampanaIdOrderByFechaDesc(Long campanaId);
+
+    boolean existsByCampanaId(Long campanaId);
 }

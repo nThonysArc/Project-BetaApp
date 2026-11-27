@@ -10,6 +10,8 @@ public record CampanaRequest(
         @NotBlank String nombre,
         @NotNull Short anio,
         @NotNull LocalDate fechaInicio,
-        LocalDate fechaFin
+        LocalDate fechaFin,
+        /** Opcional solo si hay una unica sede posible. Al editar, null = no cambia. */
+        Long sedeId
 ) {
 }

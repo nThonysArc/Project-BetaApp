@@ -7,6 +7,9 @@ public record LoginResponse(
         String email,
         String nombreCompleto,
         String rol,
-        List<String> permisos
+        List<String> permisos,
+        Long sedeId,
+        String sedeNombre,
+        boolean todasLasSedes
 ) {
 }

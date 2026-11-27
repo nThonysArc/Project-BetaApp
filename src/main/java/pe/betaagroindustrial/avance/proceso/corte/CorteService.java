@@ -60,8 +60,7 @@ public class CorteService {
 
     @Transactional(readOnly = true)
     public CortePlantillaResponse obtenerPlantillaSiguiente(Long procesoDiarioId) {
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
+        ProcesoDiario proceso = cargarProceso(procesoDiarioId);
 
         Optional<Corte> ultimoCorte = corteRepository
                 .findTopByProcesoDiarioIdOrderByNumeroCorteDesc(procesoDiarioId);
@@ -116,11 +115,11 @@ public class CorteService {
     public CorteResponse crear(Long procesoDiarioId, CorteRequest request, String emailUsuario) {
         Optional<Corte> existente = corteRepository.findByClienteUuid(request.clienteUuid());
         if (existente.isPresent()) {
+            exigirAcceso(existente.get().getProcesoDiario());
             return toResponse(existente.get());
         }
 
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
+        ProcesoDiario proceso = cargarProceso(procesoDiarioId);
 
         if (proceso.getEstado() == EstadoProceso.CERRADO) {
             throw new BusinessRuleException(
@@ -165,8 +164,7 @@ public class CorteService {
 
     @Transactional
     public CorteResponse actualizar(Long corteId, CorteRequest request, String emailUsuario) {
-        Corte corte = corteRepository.findById(corteId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Corte", corteId));
+        Corte corte = cargarCorte(corteId);
 
         // Se consulta antes de modificar el corte para no disparar un flush a medias.
         Optional<Corte> corteAnterior = corteRepository
@@ -241,8 +239,7 @@ public class CorteService {
         if (motivo == null || motivo.isBlank()) {
             throw new BusinessRuleException("Indica el motivo por el que se elimina el corte.");
         }
-        Corte corte = corteRepository.findById(corteId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Corte", corteId));
+        Corte corte = cargarCorte(corteId);
         if (!corte.getProcesoDiario().getId().equals(procesoDiarioId)) {
             throw ResourceNotFoundException.of("Corte", corteId);
         }
@@ -276,6 +273,7 @@ public class CorteService {
 
     @Transactional(readOnly = true)
     public List<CorteResponse> listarPorProceso(Long procesoDiarioId) {
+        cargarProceso(procesoDiarioId);
         return corteRepository.findByProcesoDiarioIdOrderByNumeroCorteAsc(procesoDiarioId).stream()
                 .map(this::toResponse)
                 .toList();
@@ -283,14 +281,30 @@ public class CorteService {
 
     @Transactional(readOnly = true)
     public CorteResponse obtenerPorId(Long corteId) {
-        Corte corte = corteRepository.findById(corteId)
-                .orElseThrow(() -> ResourceNotFoundException.of("Corte", corteId));
-        return toResponse(corte);
+        return toResponse(cargarCorte(corteId));
     }
 
     // ==========================================================
     // Helpers privados
     // ==========================================================
+
+    private ProcesoDiario cargarProceso(Long id) {
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        exigirAcceso(proceso);
+        return proceso;
+    }
+
+    private Corte cargarCorte(Long id) {
+        Corte corte = corteRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Corte", id));
+        exigirAcceso(corte.getProcesoDiario());
+        return corte;
+    }
+
+    private void exigirAcceso(ProcesoDiario proceso) {
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+    }
 
     private void aplicarDetalle(Corte corte, CorteRequest request) {
         request.detalles().forEach(d -> {
@@ -301,6 +315,16 @@ public class CorteService {
             MaquinaKato maquinaKato = d.maquinaKatoId() == null ? null
                     : maquinaKatoRepository.findById(d.maquinaKatoId())
                     .orElseThrow(() -> ResourceNotFoundException.of("MaquinaKato", d.maquinaKatoId()));
+
+            // La maquina debe ser de la campana del proceso: asi no se mezclan datos entre sedes.
+            if (!maquina.getCampana().getId().equals(corte.getProcesoDiario().getCampana().getId())) {
+                throw new BusinessRuleException(
+                        "La maquina " + maquina.getNombre() + " no pertenece a la campana de este proceso.");
+            }
+            if (maquinaKato != null && !maquinaKato.getMaquina().getId().equals(maquina.getId())) {
+                throw new BusinessRuleException(
+                        "El kato " + maquinaKato.getNombre() + " no pertenece a la maquina " + maquina.getNombre() + ".");
+            }
 
             Variedad variedad = variedadRepository.findById(d.variedadId())
                     .orElseThrow(() -> ResourceNotFoundException.of("Variedad", d.variedadId()));

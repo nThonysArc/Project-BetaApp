@@ -9,6 +9,9 @@ public record UsuarioAdminResponse(
         String rol,
         boolean activo,
         boolean puedeIniciarSesion,
-        List<String> permisos
+        List<String> permisos,
+        Long sedeId,
+        String sedeNombre,
+        boolean todasLasSedes
 ) {
 }

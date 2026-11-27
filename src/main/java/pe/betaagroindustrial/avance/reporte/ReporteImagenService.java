@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.reporte;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,8 +59,7 @@ public class ReporteImagenService {
 
     @Transactional(readOnly = true)
     public byte[] generarPng(Long procesoDiarioId) {
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
+        ProcesoDiario proceso = cargar(procesoDiarioId);
 
         // Cada producto elige su plantilla: Vid dibuja su propio formato, el resto usa el de arandano.
         if (AvanceVidService.usaPlantillaVid(proceso)) {
@@ -75,8 +75,7 @@ public class ReporteImagenService {
      */
     @Transactional(readOnly = true)
     public byte[] generarXlsx(Long procesoDiarioId) {
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
+        ProcesoDiario proceso = cargar(procesoDiarioId);
         if (AvanceVidService.usaPlantillaVid(proceso)) {
             return avanceVidService.generarXlsx(proceso);
         }
@@ -86,16 +85,27 @@ public class ReporteImagenService {
     /** Nombre del archivo: "AVANCE POR HORA PROCESO ARANDANO FRESCO 2026-11-05.xlsx" (sin tildes ni caracteres raros). */
     @Transactional(readOnly = true)
     public String nombreArchivoXlsx(Long procesoDiarioId) {
-        ProcesoDiario proceso = procesoDiarioRepository.findById(procesoDiarioId)
-                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", procesoDiarioId));
-        String producto = Normalizer.normalize(proceso.getCampana().getProducto().getNombre(), Normalizer.Form.NFD)
+        ProcesoDiario proceso = cargar(procesoDiarioId);
+        String producto = sinCaracteresRaros(proceso.getCampana().getProducto().getNombre());
+        // Vid se llama "seleccion" (como su avance y su mensaje de WhatsApp); el resto, "proceso".
+        String tipo = AvanceVidService.usaPlantillaVid(proceso) ? "SELECCION" : "PROCESO";
+        String sede = sinCaracteresRaros(proceso.getCampana().getSede().getNombre());
+        return "AVANCE POR HORA " + tipo + " " + producto + " - " + sede + " - " + proceso.getFecha() + ".xlsx";
+    }
+
+    private static String sinCaracteresRaros(String texto) {
+        return Normalizer.normalize(texto, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "")
                 .replaceAll("[^A-Za-z0-9 ]", " ")
                 .trim().replaceAll("\\s+", " ")
                 .toUpperCase(Locale.ROOT);
-        // Vid se llama "seleccion" (como su avance y su mensaje de WhatsApp); el resto, "proceso".
-        String tipo = AvanceVidService.usaPlantillaVid(proceso) ? "SELECCION" : "PROCESO";
-        return "AVANCE POR HORA " + tipo + " " + producto + " " + proceso.getFecha() + ".xlsx";
+    }
+
+    private ProcesoDiario cargar(Long id) {
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+        return proceso;
     }
 
     /**
@@ -131,7 +141,8 @@ public class ReporteImagenService {
             plural += "S";
         }
         Short anio = proceso.getCampana().getAnio();
-        return "AVANCE DE PRODUCCIÓN CAMPAÑA " + plural + (anio != null ? " " + anio : "");
+        return "AVANCE DE PRODUCCIÓN CAMPAÑA " + plural + (anio != null ? " " + anio : "")
+                + " - " + proceso.getCampana().getSede().getNombre().toUpperCase(Locale.ROOT);
     }
 
     private LoteReporte mapearIngreso(MateriaPrimaPlan i, ProcesoDiario proceso) {

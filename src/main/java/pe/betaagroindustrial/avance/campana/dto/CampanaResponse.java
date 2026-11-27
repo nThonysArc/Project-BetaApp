@@ -10,6 +10,8 @@ public record CampanaResponse(
         Short anio,
         LocalDate fechaInicio,
         LocalDate fechaFin,
-        boolean activa
+        boolean activa,
+        Long sedeId,
+        String sedeNombre
 ) {
 }

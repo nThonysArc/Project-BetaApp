@@ -18,6 +18,8 @@ public record ProcesoDiarioResponse(
         int totalCortes,
         BigDecimal proyeccionJabas,
         BigDecimal stockAnteriorJabas,
-        LocalDate stockAnteriorFecha
+        LocalDate stockAnteriorFecha,
+        Long sedeId,
+        String sedeNombre
 ) {
 }

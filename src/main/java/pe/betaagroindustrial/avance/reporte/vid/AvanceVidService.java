@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.security.AccesoActual;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -96,7 +97,8 @@ public class AvanceVidService {
 
     private static String titulo(ProcesoDiario proceso) {
         Short anio = proceso.getCampana().getAnio();
-        return "AVANCE POR HORA DE SELECCIÓN " + nombreProducto(proceso).toUpperCase(Locale.ROOT) + (anio != null ? " " + anio : "");
+        return "AVANCE POR HORA DE SELECCIÓN " + nombreProducto(proceso).toUpperCase(Locale.ROOT) + (anio != null ? " " + anio : "")
+                + " - " + proceso.getCampana().getSede().getNombre().toUpperCase(Locale.ROOT);
     }
 
     public static boolean usaPlantillaVid(ProcesoDiario proceso) {
@@ -106,8 +108,10 @@ public class AvanceVidService {
     // ----------------------------------------------------------------------
 
     private ProcesoDiario cargar(Long id) {
-        return procesoDiarioRepository.findById(id)
+        ProcesoDiario proceso = procesoDiarioRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
+        AccesoActual.exigirSede(proceso.getCampana().getSede().getId());
+        return proceso;
     }
 
     private Calculo calcular(ProcesoDiario proceso) {

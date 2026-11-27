@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.usuario;
 
+import pe.betaagroindustrial.avance.usuario.dto.AsignarSedeRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,13 @@ public class UsuarioController {
     public ResponseEntity<UsuarioResumenResponse> actualizarSupervisor(
             @PathVariable Long id, @Valid @RequestBody SupervisorRequest request) {
         return ResponseEntity.ok(usuarioService.actualizarSupervisor(id, request));
+    }
+
+    @PutMapping("/{id}/sede")
+    @PreAuthorize("hasAuthority('PERM_SUPERVISORES_ADMINISTRAR')")
+    public ResponseEntity<UsuarioResumenResponse> asignarSede(
+            @PathVariable Long id, @Valid @RequestBody AsignarSedeRequest request) {
+        return ResponseEntity.ok(usuarioService.asignarSede(id, request.sedeId()));
     }
 
     @DeleteMapping("/{id}")

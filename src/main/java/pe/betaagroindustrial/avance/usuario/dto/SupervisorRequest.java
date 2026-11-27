@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Size;
 public record SupervisorRequest(
         @NotBlank @Size(max = 150) String nombreCompleto,
         @Email @Size(max = 150) String email,
-        @Size(min = 8, max = 100) String password
+        @Size(min = 8, max = 100) String password,
+        /** Solo al crear (opcional si hay una unica sede posible). Para cambiarla: PUT /{id}/sede. */
+        Long sedeId
 ) {
 }
