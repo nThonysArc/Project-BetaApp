@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import pe.betaagroindustrial.avance.common.audit.Auditable;
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
 import pe.betaagroindustrial.avance.proceso.ProcesoDiario;
 import pe.betaagroindustrial.avance.variedad.Variedad;
 
@@ -51,6 +52,11 @@ public class MateriaPrimaPlan extends Auditable {
     /** Dia en que se cosecho la fruta; por defecto, el del proceso. */
     @Column(name = "fecha_cosecha", nullable = false)
     private LocalDate fechaCosecha;
+
+    /** Planta a la que se envio esta fruta (Fresco, Congelado...). */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "planta_id", nullable = false)
+    private PlantaProceso planta;
 
     @Column(name = "orden", nullable = false)
     @Builder.Default

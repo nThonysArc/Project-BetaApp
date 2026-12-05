@@ -44,6 +44,14 @@ public class ProcesoDiario extends Auditable {
     @Column(name = "stock_anterior_jabas", precision = 10, scale = 0)
     private java.math.BigDecimal stockAnteriorJabas;
 
+    /**
+     * Interruptor del avance de la planta principal: true = lo procesado en las otras plantas (Congelado) tambien
+     * se descuenta de su stock; false = los avances son totalmente independientes.
+     */
+    @Column(name = "descontar_otras_plantas", nullable = false)
+    @Builder.Default
+    private boolean descontarOtrasPlantas = false;
+
     /** Dia al que corresponde ese stock (por defecto, el dia anterior al proceso). */
     @Column(name = "stock_anterior_fecha")
     private LocalDate stockAnteriorFecha;

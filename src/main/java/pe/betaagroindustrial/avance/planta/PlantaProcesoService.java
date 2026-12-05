@@ -38,8 +38,13 @@ public class PlantaProcesoService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Sede", request.sedeId()));
         String nombre = limpiar(request.nombre());
         exigirNombreLibre(sede.getId(), nombre, null);
+        boolean primera = principalId(sede.getId()) == null;
+        LayoutAvance layout = request.layout() != null
+                ? request.layout()
+                : primera ? LayoutAvance.INGRESOS_STOCK : LayoutAvance.META_PROCESO;
         PlantaProceso planta = plantaRepository.save(PlantaProceso.builder()
-                .sede(sede).nombre(nombre).orden(request.orden()).activa(true).build());
+                .sede(sede).nombre(nombre).orden(request.orden()).activa(true)
+                .layout(layout).mensajePlantilla(limpiarMensaje(request.mensajePlantilla())).build());
         return toResponse(planta, principalId(sede.getId()));
     }
 
@@ -54,6 +59,10 @@ public class PlantaProcesoService {
         exigirNombreLibre(sedeId, nombre, id);
         planta.setNombre(nombre);
         planta.setOrden(request.orden());
+        if (request.layout() != null) {
+            planta.setLayout(request.layout());
+        }
+        planta.setMensajePlantilla(limpiarMensaje(request.mensajePlantilla()));
         plantaRepository.save(planta);
         return toResponse(planta, principalId(sedeId));
     }
@@ -88,6 +97,11 @@ public class PlantaProcesoService {
                 .map(PlantaProceso::getId).orElse(null);
     }
 
+    /** Vacio = sin plantilla propia (se usa el mensaje por defecto). */
+    private static String limpiarMensaje(String mensaje) {
+        return mensaje == null || mensaje.isBlank() ? null : mensaje.strip();
+    }
+
     private static String limpiar(String nombre) {
         return nombre.strip().replaceAll("\\s+", " ");
     }
@@ -107,6 +121,6 @@ public class PlantaProcesoService {
 
     private static PlantaResponse toResponse(PlantaProceso p, Long principalId) {
         return new PlantaResponse(p.getId(), p.getSede().getId(), p.getNombre(), p.getOrden(), p.isActiva(),
-                p.getId() != null && p.getId().equals(principalId));
+                p.getId() != null && p.getId().equals(principalId), p.getLayout(), p.getMensajePlantilla());
     }
 }

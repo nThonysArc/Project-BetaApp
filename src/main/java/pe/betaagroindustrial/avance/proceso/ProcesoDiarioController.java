@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import pe.betaagroindustrial.avance.proceso.dto.ProcesoDiarioRequest;
 import pe.betaagroindustrial.avance.proceso.dto.ArrastreResponse;
 import pe.betaagroindustrial.avance.proceso.dto.ProcesoDiarioResponse;
+import pe.betaagroindustrial.avance.proceso.dto.DescuentoPlantasRequest;
 import pe.betaagroindustrial.avance.proceso.dto.ProyeccionRequest;
 import pe.betaagroindustrial.avance.proceso.dto.StockAnteriorRequest;
 
@@ -62,6 +63,14 @@ public class ProcesoDiarioController {
     public ResponseEntity<ProcesoDiarioResponse> actualizarProyeccion(
             @PathVariable Long id, @Valid @RequestBody ProyeccionRequest request) {
         return ResponseEntity.ok(procesoDiarioService.actualizarProyeccion(id, request));
+    }
+
+    /** Interruptor "descontar avance de Congelado del stock de Fresco" (Vid). Mismo permiso que la proyeccion. */
+    @PreAuthorize("hasAuthority('PERM_MATERIA_PRIMA_EDITAR')")
+    @PutMapping("/{id}/descontar-otras-plantas")
+    public ResponseEntity<ProcesoDiarioResponse> actualizarDescuentoPlantas(
+            @PathVariable Long id, @Valid @RequestBody DescuentoPlantasRequest request) {
+        return ResponseEntity.ok(procesoDiarioService.actualizarDescuentoPlantas(id, request));
     }
 
     /** Stock que quedo de un dia previo (Vid). Mismo permiso que la materia prima: se digitan juntos. */

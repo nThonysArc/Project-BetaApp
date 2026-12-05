@@ -6,6 +6,7 @@ import pe.betaagroindustrial.avance.reporte.XlsxMinimo.Estilo;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.BloqueHora;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.FilaModulo;
+import pe.betaagroindustrial.avance.planta.LayoutAvance;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.HoraVid;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.ModuloHora;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Resultado;
@@ -49,8 +50,18 @@ public final class ReporteVidXlsxRenderer {
             List<HoraVid> horas,
             byte[] logo,
             byte[] fotoIzquierda,
-            byte[] fotoDerecha
+            byte[] fotoDerecha,
+            LayoutAvance layout,
+            String etiquetaTotal
     ) {
+        public Entrada(String titulo, LocalDate fechaProceso, Resultado resultado, List<HoraVid> horas,
+                       byte[] logo, byte[] fotoIzquierda, byte[] fotoDerecha) {
+            this(titulo, fechaProceso, resultado, horas, logo, fotoIzquierda, fotoDerecha, null, null);
+        }
+
+        boolean porMeta() {
+            return layout == LayoutAvance.META_PROCESO;
+        }
     }
 
     /** Ampliacion respecto a la imagen: en Excel se lee mejor mas grande. */
@@ -157,24 +168,34 @@ public final class ReporteVidXlsxRenderer {
         double y = 77;
 
         // ---------------------------------------------------------------- indicadores (arriba a la derecha)
+        boolean meta = e.porMeta();
         int filaProy = row;
-        indicador(x, row, "PROYECCION", sIndEtiq);
-        x.numero(row, OBS1, d(r.proyeccion()), sIndValMiles);
-        x.texto(row, OBS2, "JABAS", sIndTxt);
-        row++;
-        y += ALTO_IND;
+        // Por meta de proceso, la meta solo aparece si se digito; sin ella el primer renglon es PROCESADO.
+        boolean conProy = !meta || r.proyeccionDigitada();
+        if (conProy) {
+            indicador(x, row, meta ? "PROYECCION DE PROCESO" : "PROYECCION", sIndEtiq);
+            x.numero(row, OBS1, d(r.proyeccion()), sIndValMiles);
+            x.texto(row, OBS2, "JABAS", sIndTxt);
+            row++;
+            y += ALTO_IND;
+        }
 
-        x.altoFila(row, alto(8));
-        row++;
-        y += 8;
-        indicador(x, row, "FECHA", sIndEtiq);
-        x.texto(row, OBS1, "JABAS", sIndEtiq);
-        x.texto(row, OBS2, "ESTATUS", sIndEtiq);
-        row++;
-        y += ALTO_IND;
+        if (conProy) {
+            x.altoFila(row, alto(8));
+            row++;
+            y += 8;
+        }
+        if (!meta) {
+            indicador(x, row, "FECHA", sIndEtiq);
+            x.texto(row, OBS1, "JABAS", sIndEtiq);
+            x.texto(row, OBS2, "ESTATUS", sIndEtiq);
+            row++;
+            y += ALTO_IND;
+        }
         int lotesIni = row;
-        int filaProc = lotesIni + r.ingresos().size() + 1; // tras los ingresos y una fila de separacion
-        for (LoteIngreso l : r.ingresos()) {
+        List<LoteIngreso> lotes = meta ? List.<LoteIngreso>of() : r.ingresos();
+        int filaProc = lotesIni + lotes.size() + (meta ? 0 : 1); // tras los ingresos y una fila de separacion
+        for (LoteIngreso l : lotes) {
             x.altoFila(row, alto(ALTO_IND));
             x.combinar(row, ACUM, row, REND, sIndTxt);
             x.texto(row, ACUM, fechaCorta(l.fecha()), sIndTxt);
@@ -195,14 +216,17 @@ public final class ReporteVidXlsxRenderer {
         row++;
         y += ALTO_IND;
 
-        x.altoFila(row, alto(8));
-        row++;
-        y += 8;
-        int filaStock = row;
-        indicador(x, row, "STOCK TOTAL", sIndEtiq);
-        x.texto(row, OBS2, "JABAS", sIndTxt);
-        row++;
-        y += ALTO_IND;
+        int filaStock = -1;
+        if (!meta) {
+            x.altoFila(row, alto(8));
+            row++;
+            y += 8;
+            filaStock = row;
+            indicador(x, row, "STOCK TOTAL", sIndEtiq);
+            x.texto(row, OBS2, "JABAS", sIndTxt);
+            row++;
+            y += ALTO_IND;
+        }
 
         // FECHA PROCESO, a la izquierda de la primera fila de indicadores
         x.combinar(filaProy, A, filaProy, HORA, sEtiq);
@@ -339,8 +363,10 @@ public final class ReporteVidXlsxRenderer {
 
         // ---------------------------------------------------------------- pie de totales
         int pie0 = row;
+        // Por meta de proceso, el STOCK es lo que falta para la meta (y no hay fila si no se digito).
+        int filasPie = meta && !r.proyeccionDigitada() ? 3 : 4;
         String[] etiquetas = {"TOTAL", "ACUMULADO ANTERIOR", "TOTAL ACUMULADO", "STOCK"};
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < filasPie; i++) {
             x.altoFila(pie0 + i, alto(13));
             x.combinar(pie0 + i, MODULO, pie0 + i, PERSONAS, sPieEtiq);
             x.texto(pie0 + i, MODULO, etiquetas[i], sPieEtiq);
@@ -355,18 +381,27 @@ public final class ReporteVidXlsxRenderer {
             x.numero(pieAcum, JABAS, d(r.procesadoDia()), sPieVal);
         }
         x.formula(pieAnt, JABAS, ref(pieAcum, JABAS) + "-" + ref(pieTotal, JABAS), d(acumuladoPrevio), sPieVal);
-        x.formula(pieStock, JABAS, ref(filaStock, OBS1), d(r.stock()), sPieVal);
-        row += 4;
+        if (meta) {
+            if (r.proyeccionDigitada()) {
+                x.formula(pieStock, JABAS, ref(filaProy, OBS1) + "-" + ref(pieAcum, JABAS),
+                        d(r.proyeccion().subtract(r.procesadoDia())), sPieVal);
+            }
+        } else {
+            x.formula(pieStock, JABAS, ref(filaStock, OBS1), d(r.stock()), sPieVal);
+        }
+        row += filasPie;
 
         // PROCESADO y STOCK TOTAL del encabezado se calculan a partir del pie y de la tabla de ingresos
         x.formula(filaProc, OBS1, ref(pieAcum, JABAS), d(r.procesadoDia()), sIndValMiles);
-        String ingresado = r.ingresos().isEmpty()
-                ? "0"
-                : "SUM(" + ref(lotesIni, OBS1) + ":" + ref(lotesIni + r.ingresos().size() - 1, OBS1) + ")";
-        x.formula(filaStock, OBS1,
-                ingresado + "-" + ref(filaProc, OBS1)
-                        + (r.deficitAnterior().signum() == 0 ? "" : "-" + r.deficitAnterior().toPlainString()),
-                d(r.stock()), sIndValMiles);
+        if (!meta) {
+            String ingresado = r.ingresos().isEmpty()
+                    ? "0"
+                    : "SUM(" + ref(lotesIni, OBS1) + ":" + ref(lotesIni + r.ingresos().size() - 1, OBS1) + ")";
+            x.formula(filaStock, OBS1,
+                    ingresado + "-" + ref(filaProc, OBS1)
+                            + (r.deficitAnterior().signum() == 0 ? "" : "-" + r.deficitAnterior().toPlainString()),
+                    d(r.stock()), sIndValMiles);
+        }
 
         // ---------------------------------------------------------------- resumen por supervisor
         x.altoFila(row, alto(21.5));
@@ -397,7 +432,8 @@ public final class ReporteVidXlsxRenderer {
         }
 
         x.altoFila(row, alto(14));
-        x.texto(row, PERSONAS, "TOTAL", sSupEtiq);
+        x.texto(row, PERSONAS, e.etiquetaTotal() == null || e.etiquetaTotal().isBlank() ? "TOTAL" : e.etiquetaTotal().strip(),
+                sSupEtiq);
         if (sups.isEmpty()) {
             x.numero(row, JABAS, 0, sSupTotJab);
         } else {

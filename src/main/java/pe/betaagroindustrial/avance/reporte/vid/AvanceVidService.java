@@ -1,7 +1,11 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.planta.LayoutAvance;
 import pe.betaagroindustrial.avance.planta.PlantaProceso;
 import pe.betaagroindustrial.avance.planta.PlantaProcesoRepository;
+import pe.betaagroindustrial.avance.proceso.ProcesoDiarioService;
+import pe.betaagroindustrial.avance.proceso.ProyeccionPlantaRepository;
+import pe.betaagroindustrial.avance.proceso.dto.ArrastreResponse;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Lote;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Planta;
 import pe.betaagroindustrial.avance.security.AccesoActual;
@@ -32,6 +36,7 @@ import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,8 +60,20 @@ public class AvanceVidService {
     private final CorteRepository corteRepository;
     private final MateriaPrimaPlanRepository materiaPrimaPlanRepository;
     private final PlantaProcesoRepository plantaRepository;
+    private final ProyeccionPlantaRepository proyeccionRepository;
+    private final ProcesoDiarioService procesoDiarioService;
 
-    private record Calculo(ProcesoDiario proceso, List<HoraVid> horas, Resultado resultado, List<Advertencia> advertencias) {
+    /** Un avance listo para dibujar: lo de UNA planta (o, en el layout combinado, el de todas). */
+    private record ReporteCalculado(PlantaProceso planta, LayoutAvance layout, String etiquetaTotal,
+                                    List<HoraVid> horas, Resultado resultado) {
+    }
+
+    private record Calculo(ProcesoDiario proceso, List<ReporteCalculado> reportes, List<Advertencia> advertencias) {
+    }
+
+    /** Lo que la pantalla necesita saber de cada avance del dia (cuantas imagenes, con que mensaje). */
+    public record ReportePlantaInfo(Long plantaId, String nombre, LayoutAvance layout, boolean principal,
+                                    String mensajePlantilla, Integer ultimaHora) {
     }
 
     /** Advertencias de consistencia del dia. Vacio si el producto no usa la plantilla VID. */
@@ -69,18 +86,34 @@ public class AvanceVidService {
         return calcular(proceso).advertencias();
     }
 
+    /** Los avances que se generan para el dia: uno por planta que trabajo (o uno solo en el layout combinado). */
     @Transactional(readOnly = true)
-    public byte[] generarPng(Long procesoDiarioId) {
-        return generarPng(cargar(procesoDiarioId));
+    public List<ReportePlantaInfo> reportes(Long procesoDiarioId) {
+        ProcesoDiario proceso = cargar(procesoDiarioId);
+        if (!usaPlantillaVid(proceso)) {
+            return List.of();
+        }
+        return calcular(proceso).reportes().stream()
+                .map(r -> new ReportePlantaInfo(r.planta().getId(), r.planta().getNombre(), r.layout(),
+                        r.planta().getId().equals(principalId(proceso)), r.planta().getMensajePlantilla(),
+                        ultimaHora(r.resultado())))
+                .toList();
     }
 
-    /** Variante para quien ya cargo el proceso (evita volver a consultarlo). */
     @Transactional(readOnly = true)
-    public byte[] generarPng(ProcesoDiario proceso) {
+    public byte[] generarPng(Long procesoDiarioId, Long plantaId) {
+        return generarPng(cargar(procesoDiarioId), plantaId);
+    }
+
+    /** Variante para quien ya cargo el proceso (evita volver a consultarlo). plantaId null = el primer avance. */
+    @Transactional(readOnly = true)
+    public byte[] generarPng(ProcesoDiario proceso, Long plantaId) {
         Calculo c = calcular(proceso);
+        ReporteCalculado r = elegir(c, plantaId);
         return ReporteVidRenderer.renderizarPng(
-                new ReporteVidRenderer.Entrada(titulo(proceso), proceso.getFecha(), c.resultado(), leerRecurso(RUTA_LOGO),
-                        leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), "")),
+                new ReporteVidRenderer.Entrada(titulo(proceso), proceso.getFecha(), r.resultado(), leerRecurso(RUTA_LOGO),
+                        leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), ""),
+                        r.layout(), r.etiquetaTotal()),
                 ESCALA);
     }
 
@@ -89,11 +122,45 @@ public class AvanceVidService {
      * formulas. Usa EL MISMO calculo que la imagen, asi ambos muestran siempre los mismos numeros.
      */
     @Transactional(readOnly = true)
-    public byte[] generarXlsx(ProcesoDiario proceso) {
+    public byte[] generarXlsx(ProcesoDiario proceso, Long plantaId) {
         Calculo c = calcular(proceso);
+        ReporteCalculado r = elegir(c, plantaId);
         return ReporteVidXlsxRenderer.renderizar(
-                new ReporteVidXlsxRenderer.Entrada(titulo(proceso), proceso.getFecha(), c.resultado(), c.horas(),
-                        leerRecurso(RUTA_LOGO), leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), "")));
+                new ReporteVidXlsxRenderer.Entrada(titulo(proceso), proceso.getFecha(), r.resultado(), r.horas(),
+                        leerRecurso(RUTA_LOGO), leerFoto(nombreProducto(proceso), "-izq"), leerFoto(nombreProducto(proceso), ""),
+                        r.layout(), r.etiquetaTotal()));
+    }
+
+    /** Nombre de la planta de un avance (para nombrar el archivo); null si es el unico o no se encuentra. */
+    @Transactional(readOnly = true)
+    public String nombrePlanta(Long procesoDiarioId, Long plantaId) {
+        ProcesoDiario proceso = cargar(procesoDiarioId);
+        Calculo c = calcular(proceso);
+        if (c.reportes().size() < 2) {
+            return null;
+        }
+        return elegir(c, plantaId).planta().getNombre();
+    }
+
+    /** Numero de la ultima hora que si produjo (la barra de almuerzo no cuenta); null si aun no hay ninguna. */
+    private static Integer ultimaHora(Resultado r) {
+        Integer ultima = null;
+        for (AvanceVid.BloqueHora b : r.bloques()) {
+            if (!b.todoAlmuerzo() && b.numero() > 0) {
+                ultima = b.numero();
+            }
+        }
+        return ultima;
+    }
+
+    private static ReporteCalculado elegir(Calculo c, Long plantaId) {
+        if (plantaId == null) {
+            return c.reportes().get(0);
+        }
+        return c.reportes().stream()
+                .filter(r -> r.planta().getId().equals(plantaId))
+                .findFirst()
+                .orElseThrow(() -> ResourceNotFoundException.of("Avance de la planta", plantaId));
     }
 
     private static String nombreProducto(ProcesoDiario proceso) {
@@ -119,40 +186,105 @@ public class AvanceVidService {
         return proceso;
     }
 
-    private Calculo calcular(ProcesoDiario proceso) {
-        Long procesoId = proceso.getId();
-        Long campanaId = proceso.getCampana().getId();
-
-        List<Corte> cortes = corteRepository.findByProcesoDiarioIdOrderByNumeroCorteAsc(procesoId);
-        List<MateriaPrimaPlan> ingresos = materiaPrimaPlanRepository.findByProcesoDiarioIdOrderByOrdenAsc(procesoId);
-        BigDecimal ingresoDia = ingresos.stream()
-                .map(MateriaPrimaPlan::getJabasPlan)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<Lote> ingresosDia = ingresos.stream()
-                .map(i -> new Lote(i.getFechaCosecha(), i.getJabasPlan()))
-                .toList();
-        List<Lote> ingresosAnteriores = materiaPrimaPlanRepository
-                .agruparAnterioresPorCosecha(campanaId, proceso.getFecha()).stream()
-                .map(l -> new Lote(l.fechaCosecha(), l.jabas()))
-                .toList();
-        Long principalId = plantaRepository
+    private Long principalId(ProcesoDiario proceso) {
+        return plantaRepository
                 .findFirstBySedeIdAndActivaTrueOrderByOrdenAscIdAsc(proceso.getCampana().getSede().getId())
                 .map(PlantaProceso::getId).orElse(null);
-        List<HoraVid> horas = AvanceVid.numerar(cortes.stream().map(c -> mapearHora(c, principalId)).toList());
+    }
 
-        Contexto ctx = new Contexto(
-                proceso.getFecha(),
-                ingresoDia,
-                materiaPrimaPlanRepository.sumarJabasAnteriores(campanaId, proceso.getFecha()),
-                corteRepository.sumarJabasAnteriores(campanaId, proceso.getFecha()),
-                proceso.getProyeccionJabas(),
-                proceso.getStockAnteriorJabas(),
-                proceso.getStockAnteriorFecha(),
-                ingresosDia,
-                ingresosAnteriores);
+    private Calculo calcular(ProcesoDiario proceso) {
+        Long procesoId = proceso.getId();
+        Long sedeId = proceso.getCampana().getSede().getId();
 
-        Resultado resultado = AvanceVid.calcular(horas, ctx);
-        return new Calculo(proceso, horas, resultado, ValidadorAvanceVid.validar(horas, resultado));
+        List<PlantaProceso> plantas = plantaRepository.findBySedeIdOrderByOrdenAscIdAsc(sedeId).stream()
+                .filter(PlantaProceso::isActiva).toList();
+        PlantaProceso principal = plantas.get(0);
+
+        List<Corte> cortes = corteRepository.findByProcesoDiarioIdOrderByNumeroCorteAsc(procesoId);
+        List<HoraVid> horas = AvanceVid.numerar(cortes.stream().map(c -> mapearHora(c, principal.getId())).toList());
+        List<MateriaPrimaPlan> ingresos = materiaPrimaPlanRepository.findByProcesoDiarioIdOrderByOrdenAsc(procesoId);
+        ArrastreResponse arrastre = procesoDiarioService.arrastre(procesoId);
+        Map<Long, BigDecimal> proyecciones = new HashMap<>();
+        proyeccionRepository.findByProcesoDiarioId(procesoId)
+                .forEach(p -> proyecciones.put(p.getPlanta().getId(), p.getJabas()));
+
+        List<ReporteCalculado> reportes = new ArrayList<>();
+        boolean combinado = plantas.size() == 1 || principal.getLayout() == LayoutAvance.COMBINADO;
+        if (combinado) {
+            // Un solo avance con todos los modulos (sedes de una planta, o layout combinado del V22).
+            BigDecimal ingresoDia = ingresos.stream().map(MateriaPrimaPlan::getJabasPlan)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            Contexto ctx = new Contexto(
+                    proceso.getFecha(), ingresoDia, arrastre.ingresoAnteriorJabas(), arrastre.acumuladoAnteriorJabas(),
+                    proyecciones.get(principal.getId()), proceso.getStockAnteriorJabas(), proceso.getStockAnteriorFecha(),
+                    lotes(ingresos, null),
+                    arrastre.ingresosAnteriores().stream().map(l -> new Lote(l.fechaCosecha(), l.jabas())).toList());
+            reportes.add(new ReporteCalculado(principal, plantas.size() == 1 ? principal.getLayout() : LayoutAvance.COMBINADO,
+                    null, horas, AvanceVid.calcular(horas, ctx)));
+        } else {
+            for (PlantaProceso p : plantas) {
+                boolean esPrincipal = p.getId().equals(principal.getId());
+                List<HoraVid> horasP = AvanceVid.porPlanta(horas, p.getId());
+                boolean trabajo = !horasP.isEmpty()
+                        || ingresos.stream().anyMatch(i -> i.getPlanta().getId().equals(p.getId()))
+                        || proyecciones.containsKey(p.getId());
+                if (!esPrincipal && !trabajo) {
+                    continue; // Una planta que hoy no hizo nada no genera avance.
+                }
+                ArrastreResponse.ArrastrePlanta previo = arrastre.porPlanta().stream()
+                        .filter(a -> a.plantaId().equals(p.getId())).findFirst()
+                        .orElse(new ArrastreResponse.ArrastrePlanta(p.getId(), BigDecimal.ZERO, BigDecimal.ZERO, List.of()));
+                BigDecimal ingresoDia = ingresos.stream().filter(i -> i.getPlanta().getId().equals(p.getId()))
+                        .map(MateriaPrimaPlan::getJabasPlan).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                BigDecimal descuentoDia = BigDecimal.ZERO;
+                BigDecimal descuentoAnterior = BigDecimal.ZERO;
+                if (esPrincipal && proceso.isDescontarOtrasPlantas()) {
+                    // Lo procesado por las demas plantas sale del stock de la principal.
+                    for (HoraVid h : horas) {
+                        for (ModuloHora m : h.modulos()) {
+                            if (!m.planta().principal()) {
+                                descuentoDia = descuentoDia.add(m.jabasNz());
+                            }
+                        }
+                    }
+                    for (ArrastreResponse.ArrastrePlanta a : arrastre.porPlanta()) {
+                        if (!a.plantaId().equals(principal.getId())) {
+                            descuentoAnterior = descuentoAnterior.add(a.acumuladoAnteriorJabas());
+                        }
+                    }
+                }
+                Contexto ctx = new Contexto(
+                        proceso.getFecha(), ingresoDia, previo.ingresoAnteriorJabas(), previo.acumuladoAnteriorJabas(),
+                        proyecciones.get(p.getId()),
+                        esPrincipal ? proceso.getStockAnteriorJabas() : null,
+                        esPrincipal ? proceso.getStockAnteriorFecha() : null,
+                        lotes(ingresos, p.getId()),
+                        previo.ingresosAnteriores().stream().map(l -> new Lote(l.fechaCosecha(), l.jabas())).toList(),
+                        descuentoDia, descuentoAnterior);
+                reportes.add(new ReporteCalculado(p, p.getLayout(), "TOTAL " + p.getNombre().toUpperCase(Locale.ROOT),
+                        horasP, AvanceVid.calcular(horasP, ctx)));
+            }
+        }
+
+        List<Advertencia> advertencias = new ArrayList<>(ValidadorAvanceVid.validarHoras(horas));
+        for (ReporteCalculado r : reportes) {
+            boolean conStock = r.layout() != LayoutAvance.META_PROCESO;
+            for (Advertencia a : ValidadorAvanceVid.validarResultado(r.resultado(), conStock)) {
+                advertencias.add(reportes.size() > 1
+                        ? new Advertencia(a.hora(), a.modulo(), a.codigo(), r.planta().getNombre() + ": " + a.mensaje())
+                        : a);
+            }
+        }
+        return new Calculo(proceso, reportes, advertencias);
+    }
+
+    /** El ingreso del dia por fecha de cosecha; plantaId null = de todas las plantas. */
+    private static List<Lote> lotes(List<MateriaPrimaPlan> ingresos, Long plantaId) {
+        return ingresos.stream()
+                .filter(i -> plantaId == null || i.getPlanta().getId().equals(plantaId))
+                .map(i -> new Lote(i.getFechaCosecha(), i.getJabasPlan()))
+                .toList();
     }
 
     private HoraVid mapearHora(Corte corte, Long principalId) {

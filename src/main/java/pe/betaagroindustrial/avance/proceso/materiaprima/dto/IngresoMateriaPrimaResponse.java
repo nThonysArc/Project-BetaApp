@@ -12,6 +12,8 @@ public record IngresoMateriaPrimaResponse(
         BigDecimal kilos,
         BigDecimal pesoPromedioPorJaba,
         Instant actualizadoEn,
-        LocalDate fechaCosecha
+        LocalDate fechaCosecha,
+        Long plantaId,
+        String plantaNombre
 ) {
 }

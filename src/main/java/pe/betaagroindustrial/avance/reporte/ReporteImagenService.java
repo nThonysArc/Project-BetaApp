@@ -58,12 +58,12 @@ public class ReporteImagenService {
     private final AvanceVidService avanceVidService;
 
     @Transactional(readOnly = true)
-    public byte[] generarPng(Long procesoDiarioId) {
+    public byte[] generarPng(Long procesoDiarioId, Long plantaId) {
         ProcesoDiario proceso = cargar(procesoDiarioId);
 
-        // Cada producto elige su plantilla: Vid dibuja su propio formato, el resto usa el de arandano.
+        // Cada producto elige su plantilla: Vid dibuja su propio formato (un avance por planta), el resto usa el de arandano.
         if (AvanceVidService.usaPlantillaVid(proceso)) {
-            return avanceVidService.generarPng(proceso);
+            return avanceVidService.generarPng(proceso, plantaId);
         }
 
         return ReporteExcelRenderer.renderizarPng(construirDatos(proceso), ESCALA);
@@ -74,23 +74,26 @@ public class ReporteImagenService {
      * totales como formulas, para poder seguir trabajando el avance aunque el sistema no este disponible.
      */
     @Transactional(readOnly = true)
-    public byte[] generarXlsx(Long procesoDiarioId) {
+    public byte[] generarXlsx(Long procesoDiarioId, Long plantaId) {
         ProcesoDiario proceso = cargar(procesoDiarioId);
         if (AvanceVidService.usaPlantillaVid(proceso)) {
-            return avanceVidService.generarXlsx(proceso);
+            return avanceVidService.generarXlsx(proceso, plantaId);
         }
         return ReporteXlsxRenderer.renderizar(construirDatos(proceso));
     }
 
     /** Nombre del archivo: "AVANCE POR HORA PROCESO ARANDANO FRESCO 2026-11-05.xlsx" (sin tildes ni caracteres raros). */
     @Transactional(readOnly = true)
-    public String nombreArchivoXlsx(Long procesoDiarioId) {
+    public String nombreArchivoXlsx(Long procesoDiarioId, Long plantaId) {
         ProcesoDiario proceso = cargar(procesoDiarioId);
         String producto = sinCaracteresRaros(proceso.getCampana().getProducto().getNombre());
         // Vid se llama "seleccion" (como su avance y su mensaje de WhatsApp); el resto, "proceso".
         String tipo = AvanceVidService.usaPlantillaVid(proceso) ? "SELECCION" : "PROCESO";
         String sede = sinCaracteresRaros(proceso.getCampana().getSede().getNombre());
-        return "AVANCE POR HORA " + tipo + " " + producto + " - " + sede + " - " + proceso.getFecha() + ".xlsx";
+        // Con varias plantas, cada archivo lleva la suya ("... - ICA - CONGELADO - 2026-12-05.xlsx").
+        String planta = AvanceVidService.usaPlantillaVid(proceso) ? avanceVidService.nombrePlanta(procesoDiarioId, plantaId) : null;
+        String dePlanta = planta == null ? "" : " - " + sinCaracteresRaros(planta);
+        return "AVANCE POR HORA " + tipo + " " + producto + " - " + sede + dePlanta + " - " + proceso.getFecha() + ".xlsx";
     }
 
     private static String sinCaracteresRaros(String texto) {

@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,13 +25,14 @@ public class ReporteExcelController {
 
     @PreAuthorize("hasAuthority('PERM_REPORTE_VER')")
     @GetMapping
-    public ResponseEntity<byte[]> descargar(@PathVariable Long procesoDiarioId) {
-        byte[] xlsx = reporteImagenService.generarXlsx(procesoDiarioId);
+    public ResponseEntity<byte[]> descargar(@PathVariable Long procesoDiarioId,
+                                            @RequestParam(required = false) Long plantaId) {
+        byte[] xlsx = reporteImagenService.generarXlsx(procesoDiarioId, plantaId);
 
         return ResponseEntity.ok()
                 .contentType(XLSX)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename(reporteImagenService.nombreArchivoXlsx(procesoDiarioId)).build().toString())
+                        ContentDisposition.attachment().filename(reporteImagenService.nombreArchivoXlsx(procesoDiarioId, plantaId)).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate")
                 .body(xlsx);
     }

@@ -15,6 +15,8 @@ public record IngresoMateriaPrimaRequest(
         @NotNull @PositiveOrZero BigDecimal jabas,
         @NotNull @PositiveOrZero BigDecimal kilos,
         /** Solo la usa Vid. null = el dia del proceso. */
-        LocalDate fechaCosecha
+        LocalDate fechaCosecha,
+        /** Solo la usa Vid. null = la planta principal de la sede. */
+        Long plantaId
 ) {
 }

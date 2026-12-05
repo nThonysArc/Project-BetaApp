@@ -20,6 +20,9 @@ public record ProcesoDiarioResponse(
         BigDecimal stockAnteriorJabas,
         LocalDate stockAnteriorFecha,
         Long sedeId,
-        String sedeNombre
+        String sedeNombre,
+        /** Proyeccion (o meta) de cada planta que la tiene digitada. */
+        java.util.List<ProyeccionPlantaResponse> proyecciones,
+        boolean descontarOtrasPlantas
 ) {
 }

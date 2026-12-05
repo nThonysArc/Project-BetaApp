@@ -39,7 +39,34 @@ public final class ValidadorAvanceVid {
     private ValidadorAvanceVid() {
     }
 
+    /** Todas las reglas, con el stock del reporte. */
     public static List<Advertencia> validar(List<HoraVid> horas, Resultado r) {
+        List<Advertencia> out = validarHoras(horas);
+        out.addAll(validarResultado(r, true));
+        return out;
+    }
+
+    /**
+     * Reglas del resultado de UN avance (una planta): resumen por supervisor y, si el avance maneja stock,
+     * que no quede en negativo. Un avance por meta de proceso no tiene stock que revisar.
+     */
+    public static List<Advertencia> validarResultado(Resultado r, boolean conStock) {
+        List<Advertencia> out = new ArrayList<>();
+        if (r.totalSupervisores().compareTo(r.procesadoDia()) != 0) {
+            out.add(new Advertencia(null, null, SUPERVISOR_DESCUADRADO,
+                    "El resumen por supervisor suma %s pero el total por horas es %s."
+                            .formatted(r.totalSupervisores().toPlainString(), r.procesadoDia().toPlainString())));
+        }
+        if (conStock && r.stock().signum() < 0) {
+            out.add(new Advertencia(null, null, STOCK_NEGATIVO,
+                    "Se proceso mas de lo ingresado: el stock queda en %s jabas. Revisa los ingresos de materia prima."
+                            .formatted(r.stock().toPlainString())));
+        }
+        return out;
+    }
+
+    /** Reglas por hora y por modulo (horarios, personas, repetidos). Se evaluan UNA vez sobre todos los modulos. */
+    public static List<Advertencia> validarHoras(List<HoraVid> horas) {
         List<Advertencia> out = new ArrayList<>();
 
         HoraVid previa = null;
@@ -102,16 +129,6 @@ public final class ValidadorAvanceVid {
             previa = h;
         }
 
-        if (r.totalSupervisores().compareTo(r.procesadoDia()) != 0) {
-            out.add(new Advertencia(null, null, SUPERVISOR_DESCUADRADO,
-                    "El resumen por supervisor suma %s pero el total por horas es %s."
-                            .formatted(r.totalSupervisores().toPlainString(), r.procesadoDia().toPlainString())));
-        }
-        if (r.stock().signum() < 0) {
-            out.add(new Advertencia(null, null, STOCK_NEGATIVO,
-                    "Se proceso mas de lo ingresado: el stock queda en %s jabas. Revisa los ingresos de materia prima."
-                            .formatted(r.stock().toPlainString())));
-        }
         return out;
     }
 

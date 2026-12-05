@@ -116,6 +116,9 @@ public final class AvanceVid {
      * @param stockAnteriorFecha  dia al que corresponde ese stock
      * @param ingresosDia         el ingreso de este proceso por fecha de cosecha; null = todo es del dia
      * @param ingresosAnteriores  el ingreso anterior por fecha de cosecha; null = sin detalle
+     * @param descuentoOtrasDia   jabas que procesaron HOY las otras plantas y se descuentan de este stock (0 = no
+     *                            se descuenta nada: avances independientes)
+     * @param descuentoOtrasAnterior lo mismo, de los dias previos de la campana
      */
     public record Contexto(
             LocalDate fechaProceso,
@@ -126,8 +129,18 @@ public final class AvanceVid {
             BigDecimal stockAnterior,
             LocalDate stockAnteriorFecha,
             List<Lote> ingresosDia,
-            List<Lote> ingresosAnteriores
+            List<Lote> ingresosAnteriores,
+            BigDecimal descuentoOtrasDia,
+            BigDecimal descuentoOtrasAnterior
     ) {
+        /** Sin descuento de otras plantas. */
+        public Contexto(LocalDate fechaProceso, BigDecimal ingresoDia, BigDecimal ingresoAnterior,
+                        BigDecimal acumuladoAnterior, BigDecimal proyeccion, BigDecimal stockAnterior,
+                        LocalDate stockAnteriorFecha, List<Lote> ingresosDia, List<Lote> ingresosAnteriores) {
+            this(fechaProceso, ingresoDia, ingresoAnterior, acumuladoAnterior, proyeccion, stockAnterior,
+                    stockAnteriorFecha, ingresosDia, ingresosAnteriores, null, null);
+        }
+
         /** Sin detalle por fecha de cosecha. */
         public Contexto(LocalDate fechaProceso, BigDecimal ingresoDia, BigDecimal ingresoAnterior,
                         BigDecimal acumuladoAnterior, BigDecimal proyeccion, BigDecimal stockAnterior,
@@ -148,9 +161,22 @@ public final class AvanceVid {
             this(fechaProceso, ingresoDia, ingresoAnterior, acumuladoAnterior, proyeccion, null, null);
         }
 
-        /** Stock que quedo de dias previos: el digitado a mano manda; si no hay, se deduce del historial. */
+        /**
+         * Stock que quedo de dias previos: el digitado a mano manda; si no hay, se deduce del historial
+         * (ingresado - procesado - lo que procesaron las otras plantas, si se descuenta).
+         */
         BigDecimal stockAnteriorEfectivo() {
-            return stockAnterior != null ? stockAnterior : ingresoAnteriorNz().subtract(acumuladoAnteriorNz());
+            return stockAnterior != null
+                    ? stockAnterior
+                    : ingresoAnteriorNz().subtract(acumuladoAnteriorNz()).subtract(descuentoOtrasAnteriorNz());
+        }
+
+        BigDecimal descuentoOtrasDiaNz() {
+            return descuentoOtrasDia == null ? BigDecimal.ZERO : descuentoOtrasDia;
+        }
+
+        BigDecimal descuentoOtrasAnteriorNz() {
+            return descuentoOtrasAnterior == null ? BigDecimal.ZERO : descuentoOtrasAnterior;
         }
 
         BigDecimal ingresoDiaNz() {
@@ -225,7 +251,9 @@ public final class AvanceVid {
             List<LoteIngreso> ingresos,
             BigDecimal deficitAnterior,
             List<ResumenSupervisor> supervisores,
-            BigDecimal totalSupervisores
+            BigDecimal totalSupervisores,
+            /** true = la proyeccion (o meta) se digito; false = {@code proyeccion} es solo el ingreso del dia. */
+            boolean proyeccionDigitada
     ) {
     }
 
@@ -241,6 +269,28 @@ public final class AvanceVid {
         for (HoraVid h : horas) {
             int numero = h.todoAlmuerzo() ? 0 : ++n;
             out.add(new HoraVid(numero, h.inicio(), h.fin(), h.fechaCosecha(), h.totalAjustado(), h.modulos()));
+        }
+        return out;
+    }
+
+    /**
+     * Las horas de UNA planta: solo sus modulos, y se omiten las horas en que no trabajo. La numeracion es la del
+     * corte (las dos plantas dicen "3ra hora" para el mismo corte). El total ajustado a mano es uno por corte y no
+     * se puede repartir: solo se conserva si TODOS los modulos del corte son de esta planta; si no, cada planta usa
+     * la suma de sus modulos.
+     */
+    public static List<HoraVid> porPlanta(List<HoraVid> horas, Long plantaId) {
+        List<HoraVid> out = new ArrayList<>();
+        for (HoraVid h : horas) {
+            List<ModuloHora> propios = h.modulos().stream()
+                    .filter(m -> Objects.equals(m.planta().id(), plantaId))
+                    .toList();
+            if (propios.isEmpty()) {
+                continue;
+            }
+            boolean todosPropios = propios.size() == h.modulos().size();
+            out.add(new HoraVid(h.numero(), h.inicio(), h.fin(), h.fechaCosecha(),
+                    todosPropios ? h.totalAjustado() : null, propios));
         }
         return out;
     }
@@ -295,7 +345,7 @@ public final class AvanceVid {
 
         BigDecimal totalAcumulado = ctx.acumuladoAnteriorNz().add(procesado);
         BigDecimal stockAnterior = ctx.stockAnteriorEfectivo();
-        BigDecimal stock = stockAnterior.add(ctx.ingresoDiaNz()).subtract(procesado);
+        BigDecimal stock = stockAnterior.add(ctx.ingresoDiaNz()).subtract(procesado).subtract(ctx.descuentoOtrasDiaNz());
         BigDecimal deficit = stockAnterior.signum() < 0 ? stockAnterior.negate() : BigDecimal.ZERO;
 
         return new Resultado(
@@ -308,10 +358,11 @@ public final class AvanceVid {
                 ctx.acumuladoAnteriorNz(),
                 totalAcumulado,
                 stock,
-                estatusIngresos(ctx, procesado.add(deficit)),
+                estatusIngresos(ctx, procesado.add(ctx.descuentoOtrasDiaNz()).add(deficit)),
                 deficit,
                 supervisores,
-                totalSup);
+                totalSup,
+                ctx.proyeccion() != null);
     }
 
     /**
@@ -345,7 +396,7 @@ public final class AvanceVid {
      * Tabla de ingresos: que habia disponible por fecha de cosecha al iniciar el dia (stock previo mas lo que
      * ingreso) y su estado, consumiendo primero la fruta mas antigua.
      *
-     * @param porConsumir lo procesado hoy (mas el deficit anterior, si lo hubiera)
+     * @param porConsumir lo procesado hoy (mas lo de otras plantas si se descuenta, y el deficit anterior si lo hubiera)
      */
     private static List<LoteIngreso> estatusIngresos(Contexto ctx, BigDecimal porConsumir) {
         TreeMap<LocalDate, BigDecimal> disponibles = new TreeMap<>();
@@ -355,7 +406,7 @@ public final class AvanceVid {
             if (ctx.stockAnterior() != null) {
                 disponibles.merge(ctx.stockAnteriorFecha() != null ? ctx.stockAnteriorFecha() : ayer, previo, BigDecimal::add);
             } else if (ctx.ingresosAnteriores() != null && !ctx.ingresosAnteriores().isEmpty()) {
-                BigDecimal consumido = ctx.acumuladoAnteriorNz();
+                BigDecimal consumido = ctx.acumuladoAnteriorNz().add(ctx.descuentoOtrasAnteriorNz());
                 for (Lote l : ordenados(ctx.ingresosAnteriores())) {
                     BigDecimal usa = consumido.min(l.jabas());
                     consumido = consumido.subtract(usa);

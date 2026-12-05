@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,8 +20,9 @@ public class ReporteImagenController {
 
     @PreAuthorize("hasAuthority('PERM_REPORTE_VER')")
     @GetMapping
-    public ResponseEntity<byte[]> obtenerImagen(@PathVariable Long procesoDiarioId) {
-        byte[] png = reporteImagenService.generarPng(procesoDiarioId);
+    public ResponseEntity<byte[]> obtenerImagen(@PathVariable Long procesoDiarioId,
+                                                @RequestParam(required = false) Long plantaId) {
+        byte[] png = reporteImagenService.generarPng(procesoDiarioId, plantaId);
 
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)

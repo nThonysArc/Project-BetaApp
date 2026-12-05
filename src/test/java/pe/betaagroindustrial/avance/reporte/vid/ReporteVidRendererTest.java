@@ -39,4 +39,22 @@ class ReporteVidRendererTest {
         return ReporteVidRenderer.renderizarPng(
                 new ReporteVidRenderer.Entrada("AVANCE POR HORA DE SELECCIÓN VID 2025", D28, r, null, null, null), 1.0);
     }
+
+    @Test
+    void elAvancePorMetaDeProcesoSeDibujaConYSinMeta() {
+        List<AvanceVid.HoraVid> horas = List.of(hora(1, t(8, 0), t(9, 0), D28, modulo(1, 10, 100, "ANA", null)));
+        byte[] conMeta = pngMeta(horas, BigDecimal.valueOf(10000));
+        byte[] sinMeta = pngMeta(horas, null);
+
+        assertEquals((byte) 0x89, conMeta[0]);
+        assertEquals((byte) 0x89, sinMeta[0]);
+        assertTrue(conMeta.length != sinMeta.length, "con meta se agrega el renglon PROYECCION DE PROCESO");
+    }
+
+    private static byte[] pngMeta(List<AvanceVid.HoraVid> horas, BigDecimal meta) {
+        AvanceVid.Resultado r = AvanceVid.calcular(horas,
+                new AvanceVid.Contexto(D28, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, meta));
+        return ReporteVidRenderer.renderizarPng(new ReporteVidRenderer.Entrada("AVANCE", D28, r, null, null, null,
+                pe.betaagroindustrial.avance.planta.LayoutAvance.META_PROCESO, "TOTAL CONGELADO"), 1.0);
+    }
 }

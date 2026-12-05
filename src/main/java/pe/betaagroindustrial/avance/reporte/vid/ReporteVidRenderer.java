@@ -1,5 +1,6 @@
 package pe.betaagroindustrial.avance.reporte.vid;
 
+import pe.betaagroindustrial.avance.planta.LayoutAvance;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.LoteIngreso;
 import pe.betaagroindustrial.avance.reporte.vid.AvanceVid.Subtotal;
 import pe.betaagroindustrial.avance.reporte.ReporteExcelRenderer;
@@ -45,15 +46,28 @@ import java.util.Locale;
  */
 public final class ReporteVidRenderer {
 
-    /** logo y fotos son opcionales (null = se omiten). */
+    /**
+     * logo y fotos son opcionales (null = se omiten). layout null = "ingresos y stock". etiquetaTotal es el texto
+     * que cierra el resumen por supervisor ("TOTAL ICA FRESCO"); null = "TOTAL".
+     */
     public record Entrada(
             String titulo,
             LocalDate fechaProceso,
             Resultado resultado,
             byte[] logo,
             byte[] fotoIzquierda,
-            byte[] fotoDerecha
+            byte[] fotoDerecha,
+            LayoutAvance layout,
+            String etiquetaTotal
     ) {
+        public Entrada(String titulo, LocalDate fechaProceso, Resultado resultado, byte[] logo,
+                       byte[] fotoIzquierda, byte[] fotoDerecha) {
+            this(titulo, fechaProceso, resultado, logo, fotoIzquierda, fotoDerecha, null, null);
+        }
+
+        boolean porMeta() {
+            return layout == LayoutAvance.META_PROCESO;
+        }
     }
 
     // ---- Paleta de la plantilla ------------------------------------------------------------
@@ -134,11 +148,11 @@ public final class ReporteVidRenderer {
         cabecera(g, e);
         AffineTransform original = g.getTransform();
         g.translate(DESPLAZAMIENTO, 0);
-        double finIndicadores = indicadores(g, r);
+        double finIndicadores = e.porMeta() ? indicadoresMeta(g, r) : indicadores(g, r);
         double yTabla = Math.max(166, finIndicadores + 28);
         double finTabla = tabla(g, r, yTabla);
-        double finPie = pie(g, r, finTabla);
-        double finResumen = resumenSupervisores(g, r, finTabla + 80);
+        double finPie = pie(g, r, finTabla, e.porMeta());
+        double finResumen = resumenSupervisores(g, r, finTabla + 80, e.etiquetaTotal());
         g.setTransform(original);
         return Math.max(finResumen, finPie) + 24;
     }
@@ -179,6 +193,18 @@ public final class ReporteVidRenderer {
 
         y = renglonIndicador(g, y + 8, "PROCESADO", num(r.procesadoDia()), null);
         return renglonIndicador(g, y + 8, "STOCK TOTAL", num(r.stock()), "JABAS");
+    }
+
+    /**
+     * Avance por meta de proceso (Congelado): la meta (si se digito) y lo procesado. Sin tabla de ingresos ni
+     * stock total: lo que falta para la meta sale en el pie.
+     */
+    private static double indicadoresMeta(Graphics2D g, Resultado r) {
+        double y = 77;
+        if (r.proyeccionDigitada()) {
+            y = renglonIndicador(g, y, "PROYECCION DE PROCESO", num(r.proyeccion()), "JABAS") + 8;
+        }
+        return renglonIndicador(g, y, "PROCESADO", num(r.procesadoDia()), r.proyeccionDigitada() ? "JABAS" : null);
     }
 
     /** unidad null = la fila no lleva tercera celda. */
@@ -351,7 +377,7 @@ public final class ReporteVidRenderer {
     }
 
     /** TOTAL / ACUMULADO ANTERIOR / TOTAL ACUMULADO / STOCK. */
-    private static double pie(Graphics2D g, Resultado r, double yTabla) {
+    private static double pie(Graphics2D g, Resultado r, double yTabla, boolean porMeta) {
         // Como en la plantilla: TOTAL = ultima hora; ACUMULADO ANTERIOR = lo acumulado hasta la hora previa;
         // TOTAL ACUMULADO = procesado del dia.
         List<BloqueHora> bq = r.bloques();
@@ -364,12 +390,16 @@ public final class ReporteVidRenderer {
         }
         BigDecimal ultimaHora = ultimaProd == null ? BigDecimal.ZERO : ultimaProd.totalHora();
         BigDecimal acumuladoPrevio = ultimaProd == null ? BigDecimal.ZERO : ultimaProd.acumulado().subtract(ultimaProd.totalHora());
-        String[][] filas = {
-                {"TOTAL", num(ultimaHora)},
-                {"ACUMULADO ANTERIOR", num(acumuladoPrevio)},
-                {"TOTAL ACUMULADO", num(r.procesadoDia())},
-                {"STOCK", num(r.stock())}
-        };
+        List<String[]> filas = new ArrayList<>(List.of(
+                new String[]{"TOTAL", num(ultimaHora)},
+                new String[]{"ACUMULADO ANTERIOR", num(acumuladoPrevio)},
+                new String[]{"TOTAL ACUMULADO", num(r.procesadoDia())}));
+        if (!porMeta) {
+            filas.add(new String[]{"STOCK", num(r.stock())});
+        } else if (r.proyeccionDigitada()) {
+            // Lo que falta para la meta de proceso (sin meta digitada no hay nada que restar).
+            filas.add(new String[]{"STOCK", num(r.proyeccion().subtract(r.procesadoDia()))});
+        }
         double y = yTabla;
         for (String[] f : filas) {
             caja(g, E[C_MODULO], y, E[C_TOTAL] - E[C_MODULO], 13, GUINDA_OSCURO, null, 0);
@@ -386,7 +416,7 @@ public final class ReporteVidRenderer {
     }
 
     /** Un renglon por supervisor + modulo: nombre, modulo, variedad, jabas. Incluye TODOS los modulos. */
-    private static double resumenSupervisores(Graphics2D g, Resultado r, double y0) {
+    private static double resumenSupervisores(Graphics2D g, Resultado r, double y0, String etiquetaTotal) {
         double[] x = {80, E[C_MODULO], E[C_PERSONAS], E[C_JABAS], E[C_TOTAL]};
         double enc = 16;
         String[] titulos = {"SUPERVISOR", "MODULO", "VARIEDAD", "JABAS"};
@@ -408,7 +438,8 @@ public final class ReporteVidRenderer {
 
         caja(g, x[2], y, x[3] - x[2], 14, ROSA, GRILLA, FINO);
         caja(g, x[3], y, x[4] - x[3], 14, ROSA, GRILLA, FINO);
-        texto(g, "TOTAL", x[2], y, x[3] - x[2], 14, 1, true, 7.2f, NEGRO, 0);
+        String cierre = etiquetaTotal == null || etiquetaTotal.isBlank() ? "TOTAL" : etiquetaTotal.strip();
+        texto(g, cierre, x[2], y, x[3] - x[2], 14, 1, true, cierre.length() > 14 ? 6.2f : 7.2f, NEGRO, 0);
         texto(g, num(r.totalSupervisores()), x[3], y, x[4] - x[3], 14, 1, true, 7.2f, NEGRO, 0);
         return y + 14;
     }

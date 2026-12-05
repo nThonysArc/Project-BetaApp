@@ -145,6 +145,23 @@ class ReporteVidXlsxRendererTest {
     }
 
     @Test
+    void elAvancePorMetaMuestraLaMetaYLoQueFaltaSinTablaDeIngresos() throws Exception {
+        List<HoraVid> horas = AvanceVid.numerar(List.of(hora(t(7, 0), t(8, 0), D28, null, mod(1, 10, 740, "EVA", null))));
+        Resultado r = AvanceVid.calcular(horas, new Contexto(D28, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("10000")));
+
+        String hoja = descomprimir(ReporteVidXlsxRenderer.renderizar(new ReporteVidXlsxRenderer.Entrada(
+                "AVANCE", D28, r, horas, null, null, null,
+                pe.betaagroindustrial.avance.planta.LayoutAvance.META_PROCESO, "TOTAL CONGELADO")))
+                .get("xl/worksheets/sheet1.xml");
+
+        esXmlValido(hoja);
+        assertThat(hoja).contains("PROYECCION DE PROCESO").contains("TOTAL CONGELADO")
+                .doesNotContain("ESTATUS").doesNotContain("STOCK TOTAL");
+        assertThat(hoja).contains("<v>9260</v>"); // lo que falta para la meta: 10,000 - 740
+    }
+
+    @Test
     void sinCortesNoFalla() throws Exception {
         List<HoraVid> horas = List.of();
         Resultado r = AvanceVid.calcular(horas, new Contexto(D28, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));

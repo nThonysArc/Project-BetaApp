@@ -27,6 +27,15 @@ public interface CorteRepository extends JpaRepository<Corte, Long> {
             + "where c.procesoDiario.campana.id = :campanaId and c.procesoDiario.fecha < :fecha")
     BigDecimal sumarJabasAnteriores(@Param("campanaId") Long campanaId, @Param("fecha") LocalDate fecha);
 
+    /**
+     * Jabas procesadas en los dias anteriores de una campana, por planta (la del modulo). Se suman los detalles:
+     * el ajuste manual del total de una hora no se puede repartir entre plantas.
+     */
+    @Query("select d.maquina.planta.id, sum(d.jabas) from CorteDetalle d "
+            + "where d.corte.procesoDiario.campana.id = :campanaId and d.corte.procesoDiario.fecha < :fecha "
+            + "group by d.maquina.planta.id")
+    List<Object[]> sumarJabasAnterioresPorPlanta(@Param("campanaId") Long campanaId, @Param("fecha") LocalDate fecha);
+
     // Usado para poblar totalCortes en ProcesoDiarioResponse sin cargar los cortes completos.
     int countByProcesoDiarioId(Long procesoDiarioId);
 }

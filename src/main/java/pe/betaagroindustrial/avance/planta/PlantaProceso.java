@@ -42,4 +42,17 @@ public class PlantaProceso extends Auditable {
     @Column(name = "activa", nullable = false)
     @Builder.Default
     private boolean activa = true;
+
+    /** Formato del avance de esta planta. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "layout", nullable = false, length = 20)
+    @Builder.Default
+    private LayoutAvance layout = LayoutAvance.INGRESOS_STOCK;
+
+    /**
+     * Mensaje que acompana la imagen al compartirla; admite {saludo} {hora} {planta} {sede} {fecha} {producto}.
+     * null = el mensaje por defecto.
+     */
+    @Column(name = "mensaje_plantilla", length = 300)
+    private String mensajePlantilla;
 }

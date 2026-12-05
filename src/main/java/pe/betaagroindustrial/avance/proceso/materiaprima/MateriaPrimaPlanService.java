@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.betaagroindustrial.avance.common.exception.ResourceNotFoundException;
+import pe.betaagroindustrial.avance.planta.PlantaProceso;
+import pe.betaagroindustrial.avance.planta.PlantaProcesoRepository;
 import pe.betaagroindustrial.avance.proceso.ProcesoDiario;
 import pe.betaagroindustrial.avance.proceso.ProcesoDiarioRepository;
 import pe.betaagroindustrial.avance.proceso.materiaprima.dto.IngresoMateriaPrimaRequest;
@@ -24,6 +26,7 @@ public class MateriaPrimaPlanService {
     private final MateriaPrimaPlanRepository materiaPrimaPlanRepository;
     private final ProcesoDiarioRepository procesoDiarioRepository;
     private final VariedadRepository variedadRepository;
+    private final PlantaProcesoRepository plantaRepository;
 
     @Transactional(readOnly = true)
     public List<IngresoMateriaPrimaResponse> listar(Long procesoDiarioId) {
@@ -46,9 +49,11 @@ public class MateriaPrimaPlanService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Variedad", request.variedadId()));
 
         LocalDate cosecha = fechaCosecha(proceso, request.fechaCosecha());
+        PlantaProceso planta = plantaDestino(proceso, request.plantaId());
 
         MateriaPrimaPlan ingreso = materiaPrimaPlanRepository
-                .findByProcesoDiarioIdAndVariedadIdAndFechaCosecha(procesoDiarioId, request.variedadId(), cosecha)
+                .findByProcesoDiarioIdAndVariedadIdAndFechaCosechaAndPlantaId(
+                        procesoDiarioId, request.variedadId(), cosecha, planta.getId())
                 .orElseGet(() -> {
                     short siguienteOrden = (short) materiaPrimaPlanRepository
                             .findByProcesoDiarioIdOrderByOrdenAsc(procesoDiarioId).size();
@@ -56,6 +61,7 @@ public class MateriaPrimaPlanService {
                             .procesoDiario(proceso)
                             .variedad(variedad)
                             .fechaCosecha(cosecha)
+                            .planta(planta)
                             .orden(siguienteOrden)
                             .build();
                 });
@@ -77,6 +83,25 @@ public class MateriaPrimaPlanService {
         return pedida;
     }
 
+    /**
+     * Planta a la que se envia la fruta. Solo Vid distingue plantas; sin indicarla, va a la principal de la sede.
+     * Una planta de otra sede (o dada de baja) no es destino valido.
+     */
+    private PlantaProceso plantaDestino(ProcesoDiario proceso, Long plantaId) {
+        Long sedeId = proceso.getCampana().getSede().getId();
+        PlantaProceso principal = plantaRepository.findFirstBySedeIdAndActivaTrueOrderByOrdenAscIdAsc(sedeId)
+                .orElseThrow(() -> new BusinessRuleException("La sede no tiene una planta activa."));
+        if (plantaId == null || plantaId.equals(principal.getId()) || !AvanceVidService.usaPlantillaVid(proceso)) {
+            return principal;
+        }
+        PlantaProceso planta = plantaRepository.findById(plantaId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Planta", plantaId));
+        if (!planta.getSede().getId().equals(sedeId) || !planta.isActiva()) {
+            throw new BusinessRuleException("La planta elegida no pertenece a esta sede o está inactiva.");
+        }
+        return planta;
+    }
+
     private ProcesoDiario cargarProceso(Long id) {
         ProcesoDiario proceso = procesoDiarioRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("ProcesoDiario", id));
@@ -93,7 +118,9 @@ public class MateriaPrimaPlanService {
                 ingreso.getKilosPlan(),
                 ingreso.getPesoPromedioPorJaba(),
                 ingreso.getUpdatedAt(),
-                ingreso.getFechaCosecha()
+                ingreso.getFechaCosecha(),
+                ingreso.getPlanta().getId(),
+                ingreso.getPlanta().getNombre()
         );
     }
 }
