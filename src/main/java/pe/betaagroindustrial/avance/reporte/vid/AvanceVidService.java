@@ -310,6 +310,8 @@ public class AvanceVidService {
                     cm != null && cm.isAlmuerzo(),
                     planta(d.getMaquina().getPlanta(), principalId)));
         }
+        // Una fila por variedad en el formulario; en el avance, un solo modulo con un solo total.
+        modulos = new ArrayList<>(AvanceVid.fusionarPorModulo(modulos));
         return new HoraVid(
                 corte.getNumeroCorte(),
                 corte.getHoraInicio(),

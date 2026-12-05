@@ -83,12 +83,51 @@ class AvanceVidTest {
     }
 
     @Test
-    void lasVariedadesDeUnModuloSeUnenConBarra() {
+    void elResumenMuestraSoloLasVariedadesDelUltimoCorteQueProdujo() {
         List<HoraVid> horas = List.of(
                 hora(1, t(8, 0), t(9, 0), D28, new AvanceVid.ModuloHora(1L, "MODULO 1", "Sweet Globe", 10, n(100), "ANA", null, false)),
                 hora(2, t(9, 0), t(10, 0), D28, new AvanceVid.ModuloHora(1L, "MODULO 1", "Timco", 10, n(100), "ANA", null, false)));
 
-        assertEquals("Sweet Globe/Timco", AvanceVid.calcular(horas, ctx(0, 0, 0)).supervisores().get(0).variedades());
+        AvanceVid.ResumenSupervisor r = AvanceVid.calcular(horas, ctx(0, 0, 0)).supervisores().get(0);
+        assertEquals("Timco", r.variedades());
+        assertEquals(n(200), r.jabas()); // las jabas siguen siendo las del dia
+    }
+
+    @Test
+    void dosVariedadesEnLaMismaHoraSeUnenConBarraYElModuloLlevaUnSoloTotal() {
+        List<AvanceVid.ModuloHora> filas = AvanceVid.fusionarPorModulo(List.of(
+                new AvanceVid.ModuloHora(1L, "MODULO 1", "Sweet Globe", 20, n(300), "ANA", null, false),
+                new AvanceVid.ModuloHora(1L, "MODULO 1", "Timco", 20, n(200), "ANA", "fin de proceso", false),
+                new AvanceVid.ModuloHora(2L, "MODULO 2", "Timco", 15, n(100), "LUIS", null, false)));
+
+        assertEquals(2, filas.size());
+        assertEquals(n(500), filas.get(0).jabas());
+        assertEquals(20, filas.get(0).personas()); // el mismo equipo: no se suma
+        assertEquals("Sweet Globe/Timco", filas.get(0).variedad());
+        assertEquals("fin de proceso", filas.get(0).observacion());
+
+        List<HoraVid> horas = List.of(
+                hora(1, t(8, 0), t(9, 0), D28, new AvanceVid.ModuloHora(1L, "MODULO 1", "Sweet Globe", 20, n(400), "ANA", null, false)),
+                hora(2, t(9, 0), t(10, 0), D28, filas.toArray(new AvanceVid.ModuloHora[0])));
+        Resultado r = AvanceVid.calcular(horas, ctx(0, 0, 0));
+        assertEquals(n(600), r.bloques().get(1).totalHora());
+        assertEquals(2, r.bloques().get(1).filas().size());
+        assertEquals("Sweet Globe/Timco", r.supervisores().get(0).variedades());
+        assertEquals("Timco", r.supervisores().get(1).variedades());
+    }
+
+    @Test
+    void unModuloQueNoTrabajoEnElUltimoCorteNoMuestraVariedades() {
+        List<HoraVid> horas = List.of(
+                hora(1, t(8, 0), t(9, 0), D28,
+                        new AvanceVid.ModuloHora(1L, "MODULO 1", "Sweet Globe", 10, n(100), "ANA", null, false),
+                        new AvanceVid.ModuloHora(2L, "MODULO 2", "Timco", 10, n(100), "LUIS", null, false)),
+                hora(2, t(9, 0), t(10, 0), D28,
+                        new AvanceVid.ModuloHora(1L, "MODULO 1", "Sweet Globe", 10, n(100), "ANA", null, false)));
+
+        Resultado r = AvanceVid.calcular(horas, ctx(0, 0, 0));
+        assertEquals("Sweet Globe", r.supervisores().get(0).variedades());
+        assertEquals("", r.supervisores().get(1).variedades());
     }
 
     @Test

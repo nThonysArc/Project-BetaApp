@@ -64,6 +64,41 @@ public final class AvanceVid {
         }
     }
 
+    /**
+     * Un modulo puede pasar dos variedades en la misma hora y se digita una fila por variedad. En el avance es UN
+     * solo modulo con UN solo total: jabas sumadas, el mismo equipo (las personas se repiten en cada fila: se toma
+     * el mayor, no se suman) y las variedades que si pasaron unidas con "/". Conserva el orden de aparicion.
+     */
+    public static List<ModuloHora> fusionarPorModulo(List<ModuloHora> filas) {
+        Map<Object, List<ModuloHora>> grupos = new LinkedHashMap<>();
+        for (ModuloHora m : filas) {
+            Object clave = m.maquinaId() != null ? m.maquinaId() : m.modulo();
+            grupos.computeIfAbsent(clave, k -> new ArrayList<>()).add(m);
+        }
+        List<ModuloHora> fusionados = new ArrayList<>();
+        for (List<ModuloHora> g : grupos.values()) {
+            if (g.size() == 1) {
+                fusionados.add(g.get(0));
+                continue;
+            }
+            ModuloHora primero = g.get(0);
+            BigDecimal jabas = g.stream().map(ModuloHora::jabasNz).reduce(BigDecimal.ZERO, BigDecimal::add);
+            Set<String> variedades = new LinkedHashSet<>();
+            for (ModuloHora m : g) {
+                if (m.variedad() != null && !m.variedad().isBlank() && m.jabasNz().signum() > 0) {
+                    variedades.add(m.variedad().strip());
+                }
+            }
+            String variedad = variedades.isEmpty() ? primero.variedad() : String.join("/", variedades);
+            fusionados.add(new ModuloHora(primero.maquinaId(), primero.modulo(), variedad,
+                    g.stream().mapToInt(ModuloHora::personas).max().orElse(0), jabas,
+                    g.stream().map(ModuloHora::supervisor).filter(x -> x != null && !x.isBlank()).findFirst().orElse(primero.supervisor()),
+                    g.stream().map(ModuloHora::observacion).filter(x -> x != null && !x.isBlank()).findFirst().orElse(primero.observacion()),
+                    g.stream().anyMatch(ModuloHora::almuerzo), primero.planta()));
+        }
+        return fusionados;
+    }
+
     /** Una hora (corte). totalAjustado es el ajuste manual del total (null si no hay). */
     public record HoraVid(
             int numero,
@@ -318,16 +353,25 @@ public final class AvanceVid {
         Map<String, Set<String>> variedadesSup = new LinkedHashMap<>();
         Map<String, String[]> nombres = new LinkedHashMap<>();
         Map<String, Planta> plantas = new LinkedHashMap<>();
-        for (HoraVid h : horas) {
-            for (ModuloHora m : h.modulos()) {
+        // Las variedades son las del ULTIMO corte que produjo (no las de todo el dia); las jabas, las del dia.
+        int ultimaConProduccion = -1;
+        for (int i = 0; i < horas.size(); i++) {
+            if (horas.get(i).modulos().stream().anyMatch(m -> m.jabasNz().signum() > 0)) {
+                ultimaConProduccion = i;
+            }
+        }
+        for (int i = 0; i < horas.size(); i++) {
+            for (ModuloHora m : horas.get(i).modulos()) {
                 String sup = m.supervisor() == null || m.supervisor().isBlank() ? SIN_SUPERVISOR : m.supervisor().strip();
                 String clave = sup + "\u0000" + m.modulo();
                 nombres.putIfAbsent(clave, new String[]{sup, m.modulo()});
                 plantas.putIfAbsent(clave, m.planta());
                 jabasSup.merge(clave, m.jabasNz(), BigDecimal::add);
                 Set<String> vars = variedadesSup.computeIfAbsent(clave, k -> new LinkedHashSet<>());
-                if (m.variedad() != null && !m.variedad().isBlank() && m.jabasNz().signum() > 0) {
-                    vars.add(m.variedad().strip());
+                if (i == ultimaConProduccion && m.variedad() != null && !m.variedad().isBlank() && m.jabasNz().signum() > 0) {
+                    for (String v : m.variedad().split("/")) {
+                        if (!v.isBlank()) vars.add(v.strip());
+                    }
                 }
             }
         }
